@@ -1,6 +1,16 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from "vitest";
-import { PANES, VIEWS, markView, onViewChange, savedPane, savedView, setupViews, showPane, showView } from "../src/views";
+import {
+  panes,
+  views,
+  markView,
+  onViewChange,
+  savedPane,
+  savedView,
+  setupViews,
+  showPane,
+  showView,
+} from "../src/views";
 
 describe("savedView", () => {
   it("opens the view kept from last time, else Home", () => {
@@ -16,10 +26,13 @@ describe("the sidebar", () => {
   beforeEach(() => {
     localStorage.clear();
     document.body.innerHTML = [
-      ...VIEWS.map((v) => `<button id="nav-${v}" title="${v}"><i id="nav-${v}-dot" hidden></i></button><section id="view-${v}"></section>`),
+      ...views.map(
+        (v) =>
+          `<button id="nav-${v}" title="${v}"><i id="nav-${v}-dot" hidden></i></button><section id="view-${v}"></section>`,
+      ),
       `<gb-tabs id="settings-tabs" label="Settings">`,
-      ...PANES.map((p) => `<button id="pane-${p}-tab"></button>`),
-      ...PANES.map((p) => `<div id="pane-${p}"></div>`),
+      ...panes.map((p) => `<button id="pane-${p}-tab"></button>`),
+      ...panes.map((p) => `<div id="pane-${p}"></div>`),
       `</gb-tabs>`,
     ].join("");
   });
@@ -54,7 +67,9 @@ describe("the sidebar", () => {
     expect(localStorage.getItem("settingsPane")).toBe("game");
 
     expect(document.getElementById("pane-game-tab")?.getAttribute("aria-selected")).toBe("true");
-    expect(document.getElementById("pane-account-tab")?.getAttribute("aria-selected")).toBe("false");
+    expect(document.getElementById("pane-account-tab")?.getAttribute("aria-selected")).toBe(
+      "false",
+    );
 
     document.getElementById("pane-lobby-tab")?.click();
     expect(document.getElementById("pane-lobby")?.hidden).toBe(false);
@@ -62,7 +77,9 @@ describe("the sidebar", () => {
     expect(localStorage.getItem("settingsPane")).toBe("lobby");
 
     // The arrow keys move between the panes too, and the pane is kept.
-    document.getElementById("pane-lobby-tab")?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    document
+      .getElementById("pane-lobby-tab")
+      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
     expect(document.getElementById("pane-overlay")?.hidden).toBe(false);
     expect(document.getElementById("pane-lobby")?.hidden).toBe(true);
     expect(localStorage.getItem("settingsPane")).toBe("overlay");
@@ -75,7 +92,9 @@ describe("the sidebar", () => {
   it("says when a view needs the host, in its dot and its name", () => {
     markView("uploads", true);
     expect(document.getElementById("nav-uploads-dot")?.hidden).toBe(false);
-    expect(document.getElementById("nav-uploads")?.getAttribute("aria-label")).toBe("uploads, needs attention");
+    expect(document.getElementById("nav-uploads")?.getAttribute("aria-label")).toBe(
+      "uploads, needs attention",
+    );
     markView("uploads", false);
     expect(document.getElementById("nav-uploads-dot")?.hidden).toBe(true);
     expect(document.getElementById("nav-uploads")?.getAttribute("aria-label")).toBe("uploads");

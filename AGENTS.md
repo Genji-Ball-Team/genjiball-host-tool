@@ -4,16 +4,19 @@ The desktop app ranked hosts run next to Overwatch: it watches the Workshop log 
 
 ## Commands
 
-| Command | Use |
-|---|---|
-| `npm ci` | Install |
-| `npm run dev` | Run the app with hot reload |
-| `npm run check` | Typecheck, lint, the frontend's tests (Vitest, `test/`), the parser check, `cargo fmt --check`, clippy (warnings are errors) and `cargo test`. What CI runs. **It must pass before a change is done.** |
-| `npm run sync:parser` | Copy the ranked server's parser into `src/parser/` from genjiball-ranked `main` (see "Match view / parser") |
-| `npm run build` | Build the installer (`src-tauri/target/release/bundle/nsis/`) |
-| `npm run icons` | Regenerate `src-tauri/icons/` from `app-icon.svg` |
+| Command               | Use                                                                                                                                                                                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm ci`              | Install                                                                                                                                                                                                                                                       |
+| `npm run dev`         | Run the app with hot reload                                                                                                                                                                                                                                   |
+| `npm run check`       | Typecheck (TypeScript 7), lint (Prettier, Oxlint, the file-size check), the frontend's tests (Vitest, `test/`), the parser check, `cargo fmt --check`, clippy (warnings are errors) and `cargo test`. What CI runs. **It must pass before a change is done.** |
+| `npm run format`      | Format with Prettier                                                                                                                                                                                                                                          |
+| `npm run sync:parser` | Copy the ranked server's parser into `src/parser/` from genjiball-ranked `main` (see "Match view / parser")                                                                                                                                                   |
+| `npm run build`       | Build the installer (`src-tauri/target/release/bundle/nsis/`)                                                                                                                                                                                                 |
+| `npm run icons`       | Regenerate `src-tauri/icons/` from `app-icon.svg`                                                                                                                                                                                                             |
 
 You need Node.js 22+ and Rust stable (MSVC toolchain on Windows). CI runs `npm run check` and builds the installer on Windows for every push and PR (`.github/workflows/build.yml`).
+
+The style is the team's ([STYLE.md](https://github.com/Genji-Ball-Team/.github/blob/main/STYLE.md)), from `@genji-ball-team/style`: Prettier (`package.json` `prettier`), Oxlint (`oxlint.config.ts`, checked by `tsc` too; `scripts/` get Node's globals) and `gb-size`. `npm ci` installs its pre-commit hook (`gb-hooks install`), an early warning only. Files already over the size limit are listed in `.size-exceptions`, each with its split issue; the list only shrinks. `src/parser/` is left out of Prettier and Oxlint, since it's a copy. The shared clippy settings (`rust/clippy.toml`) aren't adopted yet: they'd fail on the `.lock().unwrap()`s outside tests.
 
 ## Where code goes
 
@@ -112,11 +115,11 @@ Off by default (`overlay` in `settings.json`, `settings::OverlaySettings`, store
 
 Ranked spans three repos in the Genji-Ball-Team org, cloned side by side in the same parent folder:
 
-| Repo | What it is |
-|---|---|
-| `GenjiBall-CE` | The game. Ranked logging and the log format spec are on its `v1.3.3R` branch |
-| `genjiball-ranked` | Cloudflare Worker: upload API, log parser, ratings, website at genjiball.us (test server: test.genjiball.us) |
-| `genjiball-host-tool` (this one) | Tauri app: watches the host's Workshop log folder, uploads matches, builds the ranked code |
+| Repo                             | What it is                                                                                                   |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `GenjiBall-CE`                   | The game. Ranked logging and the log format spec are on its `v1.3.3R` branch                                 |
+| `genjiball-ranked`               | Cloudflare Worker: upload API, log parser, ratings, website at genjiball.us (test server: test.genjiball.us) |
+| `genjiball-host-tool` (this one) | Tauri app: watches the host's Workshop log folder, uploads matches, builds the ranked code                   |
 
 - An issue here may need work in another repo. Check that repo's issues before starting, keep one PR per repo, and link them to each other (`Genji-Ball-Team/genjiball-ranked#39`).
 - A sibling repo that isn't cloned yet: use `gh -R Genji-Ball-Team/<repo>` rather than guessing its contents. Each repo has its own `AGENTS.md`; follow it when working there.

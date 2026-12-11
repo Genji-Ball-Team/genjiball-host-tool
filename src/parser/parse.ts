@@ -160,9 +160,15 @@ class MatchParser {
         const limit = int(f[1]);
         // Read even when something's off: a match with a TOURNEY line is never a ranked one.
         this.match.tourney = { lobbyKey, roundLimit: limit !== null && limit >= 1 ? limit : null };
-        if (this.match.settings) this.problem(this.lineNumber, "TOURNEY: after MATCH_START (read anyway)");
-        if (!/^\d+$/.test(lobbyKey)) this.problem(this.lineNumber, `TOURNEY: lobbyKey "${lobbyKey}" isn't digits`);
-        if (this.match.tourney.roundLimit === null) this.problem(this.lineNumber, `TOURNEY: roundLimit "${f[1] ?? ""}" isn't a whole number from 1`);
+        if (this.match.settings)
+          this.problem(this.lineNumber, "TOURNEY: after MATCH_START (read anyway)");
+        if (!/^\d+$/.test(lobbyKey))
+          this.problem(this.lineNumber, `TOURNEY: lobbyKey "${lobbyKey}" isn't digits`);
+        if (this.match.tourney.roundLimit === null)
+          this.problem(
+            this.lineNumber,
+            `TOURNEY: roundLimit "${f[1] ?? ""}" isn't a whole number from 1`,
+          );
         return;
       }
 
@@ -183,10 +189,19 @@ class MatchParser {
         const name = f[1] ?? "";
         if (id === null) return "bad player id";
         if (this.players.has(id)) return `player id ${id} joined twice`;
-        const present = [...this.players.values()].some((p) => p.leaveTime === null && p.name === name);
-        if (present && !this.match.review.includes("duplicate_name")) this.match.review.push("duplicate_name");
+        const present = [...this.players.values()].some(
+          (p) => p.leaveTime === null && p.name === name,
+        );
+        if (present && !this.match.review.includes("duplicate_name"))
+          this.match.review.push("duplicate_name");
         // `host` was added at the end of the line in format 1: older logs don't have it (no host known).
-        const player: ParsedPlayer = { id, name, joinTime: time, leaveTime: null, host: f[2] === "1" };
+        const player: ParsedPlayer = {
+          id,
+          name,
+          joinTime: time,
+          leaveTime: null,
+          host: f[2] === "1",
+        };
         this.players.set(id, player);
         this.match.players.push(player);
         return;
@@ -199,7 +214,8 @@ class MatchParser {
         if (player.leaveTime !== null) return `player ${id} left twice`;
         player.leaveTime = time;
         const round = this.round;
-        if (round?.playerIds.includes(id) && !round.elims.some((e) => e.id === id)) round.leftIds.push(id);
+        if (round?.playerIds.includes(id) && !round.elims.some((e) => e.id === id))
+          round.leftIds.push(id);
         return;
       }
 
@@ -210,11 +226,14 @@ class MatchParser {
         if (ids.some((id) => id === null)) return "bad player id list";
         // A finished round's number again would break the stored match (one row per round number):
         // keep the first, report the repeat. A round dropped unfinished may start again.
-        if (this.match.rounds.some((r) => r.number === number)) return `round ${number} was already played`;
-        if (this.round) this.dropRound(`round ${this.round.number} has no ROUND_END before round ${number}`);
+        if (this.match.rounds.some((r) => r.number === number))
+          return `round ${number} was already played`;
+        if (this.round)
+          this.dropRound(`round ${this.round.number} has no ROUND_END before round ${number}`);
         const playerIds = ids as number[];
         const unknown = playerIds.filter((id) => !this.players.has(id));
-        if (unknown.length) return `round ${number} lists players that never joined: ${unknown.join(", ")}`;
+        if (unknown.length)
+          return `round ${number} lists players that never joined: ${unknown.join(", ")}`;
         this.round = { number, startTime: time, playerIds, elims: [], leftIds: [] };
         this.lastRound = number;
         return;
@@ -276,7 +295,8 @@ class MatchParser {
       }
 
       case "MATCH_END": {
-        if (this.round) this.dropRound(`round ${this.round.number} has no ROUND_END before MATCH_END`);
+        if (this.round)
+          this.dropRound(`round ${this.round.number} has no ROUND_END before MATCH_END`);
         const result = f[0] ?? "";
         this.match.endResult = result;
         this.match.endTime = time;
@@ -294,7 +314,8 @@ class MatchParser {
   private checkEnd(result: string): string | void {
     const tourney = this.match.tourney;
     const expected = tourney ? "ROUNDS" : "TIME";
-    if (result !== expected) return `"${result}" ends a ${tourney ? "tourney" : "ranked"} match, expected ${expected}`;
+    if (result !== expected)
+      return `"${result}" ends a ${tourney ? "tourney" : "ranked"} match, expected ${expected}`;
     if (tourney && tourney.roundLimit !== null && this.lastRound !== tourney.roundLimit) {
       return `ROUNDS after round ${this.lastRound ?? "(none)"}, the roundLimit is ${tourney.roundLimit}`;
     }
@@ -305,7 +326,8 @@ class MatchParser {
     const number = int(field);
     if (number === null) return "bad round number";
     if (!this.round) return `round ${number} isn't in progress`;
-    if (this.round.number !== number) return `round ${number} isn't the round in progress (${this.round.number})`;
+    if (this.round.number !== number)
+      return `round ${number} isn't the round in progress (${this.round.number})`;
     return this.round;
   }
 
@@ -320,13 +342,19 @@ class MatchParser {
 
   /** End of the match or the file. An open round is dropped: only finished rounds count. */
   finish(): void {
-    if (this.round && !this.closed) this.dropRound(`round ${this.round.number} has no ROUND_END (file ended)`);
+    if (this.round && !this.closed)
+      this.dropRound(`round ${this.round.number} has no ROUND_END (file ended)`);
     this.round = null;
     this.closed = true;
   }
 }
 
-function closeRound(round: OpenRound, endTime: number, result: RoundResult, winnerId: number | null): ParsedRound {
+function closeRound(
+  round: OpenRound,
+  endTime: number,
+  result: RoundResult,
+  winnerId: number | null,
+): ParsedRound {
   const broken: string[] = [];
   let finishingOrder: number[] | null = null;
 

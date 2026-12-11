@@ -98,7 +98,15 @@ export function draw(key: string, model: OverlayModel): Drawn | null {
 }
 
 function status(line: StatusLine): Drawn {
-  return { tone: line.tone, body: h("div", "status", h("span", "dot"), h("div", null, h("p", "title", line.title), line.detail && h("p", "detail", line.detail))) };
+  return {
+    tone: line.tone,
+    body: h(
+      "div",
+      "status",
+      h("span", "dot"),
+      h("div", null, h("p", "title", line.title), line.detail && h("p", "detail", line.detail)),
+    ),
+  };
 }
 
 function afk(sitOut: boolean, keys: string | null): Drawn {
@@ -114,8 +122,22 @@ function afk(sitOut: boolean, keys: string | null): Drawn {
 }
 
 function logCopies(count: number): Drawn {
-  const text = count === 1 ? "This match is in one log file" : `This match is split over ${count} log files`;
-  return { tone: count === 1 ? "good" : "idle", body: h("div", "status", h("span", "dot"), h("div", null, h("p", "title", text), count > 1 && h("p", "detail", "The server keeps the longest copy"))) };
+  const text =
+    count === 1 ? "This match is in one log file" : `This match is split over ${count} log files`;
+  return {
+    tone: count === 1 ? "good" : "idle",
+    body: h(
+      "div",
+      "status",
+      h("span", "dot"),
+      h(
+        "div",
+        null,
+        h("p", "title", text),
+        count > 1 && h("p", "detail", "The server keeps the longest copy"),
+      ),
+    ),
+  };
 }
 
 function tierChip(tier: { label: string; color: [number, number, number] } | null): HTMLElement {
@@ -128,7 +150,11 @@ function tierChip(tier: { label: string; color: [number, number, number] } | nul
 function roster(r: NonNullable<OverlayModel["roster"]>): Drawn {
   const rows = r.players.map((p) => {
     const rating =
-      p.rating !== null ? h("span", "num", whole(p.rating)) : p.state === "unknown" ? h("span", "new", "New") : h("span", "num faint", "…");
+      p.rating !== null
+        ? h("span", "num", whole(p.rating))
+        : p.state === "unknown"
+          ? h("span", "new", "New")
+          : h("span", "num faint", "…");
     return h(
       "li",
       p.doubled ? "doubled" : null,
@@ -145,17 +171,45 @@ function roster(r: NonNullable<OverlayModel["roster"]>): Drawn {
     r.average !== null && h("span", "num soft", `average ${whole(r.average)}`),
   );
   const notes = [
-    r.newPlayers > 0 && h("p", "note", r.newPlayers === 1 ? "1 player has no rating yet" : `${r.newPlayers} players have no rating yet`),
+    r.newPlayers > 0 &&
+      h(
+        "p",
+        "note",
+        r.newPlayers === 1
+          ? "1 player has no rating yet"
+          : `${r.newPlayers} players have no rating yet`,
+      ),
     r.doubled && h("p", "note warn", "Two players share a name: the match goes to review"),
   ];
-  return { tone: r.doubled ? "warn" : "idle", body: h("div", "roster", head, h("ol", null, ...rows), ...notes) };
+  return {
+    tone: r.doubled ? "warn" : "idle",
+    body: h("div", "roster", head, h("ol", null, ...rows), ...notes),
+  };
 }
 
 function eliminations(e: NonNullable<OverlayModel["eliminations"]>): Drawn {
-  const rows = e.out.map((o, i) => h("li", null, h("span", "num faint", `${i + 1}`), h("span", "name", o.name), h("span", "by", o.by ? `by ${o.by}` : "fell")));
+  const rows = e.out.map((o, i) =>
+    h(
+      "li",
+      null,
+      h("span", "num faint", `${i + 1}`),
+      h("span", "name", o.name),
+      h("span", "by", o.by ? `by ${o.by}` : "fell"),
+    ),
+  );
   return {
     tone: "idle",
-    body: h("div", "elims", h("header", null, h("h2", null, `Round ${e.round}`), h("span", "soft", e.out.length === 0 ? "Nobody out yet" : `${e.out.length} out`)), rows.length > 0 && h("ol", null, ...rows)),
+    body: h(
+      "div",
+      "elims",
+      h(
+        "header",
+        null,
+        h("h2", null, `Round ${e.round}`),
+        h("span", "soft", e.out.length === 0 ? "Nobody out yet" : `${e.out.length} out`),
+      ),
+      rows.length > 0 && h("ol", null, ...rows),
+    ),
   };
 }
 
@@ -163,12 +217,24 @@ function placings(title: string, rows: Placing[]): HTMLElement {
   return h(
     "div",
     "placings",
-    h("header", null, h("h2", null, title), h("span", "cols soft", h("span", null, "wins"), h("span", null, "kills"))),
+    h(
+      "header",
+      null,
+      h("h2", null, title),
+      h("span", "cols soft", h("span", null, "wins"), h("span", null, "kills")),
+    ),
     h(
       "ol",
       null,
       ...rows.map((p) =>
-        h("li", p.left ? "left" : null, h("span", "place num", whole(p.place)), h("span", "name", p.name), h("span", "num", whole(p.wins)), h("span", "num soft", whole(p.kills))),
+        h(
+          "li",
+          p.left ? "left" : null,
+          h("span", "place num", whole(p.place)),
+          h("span", "name", p.name),
+          h("span", "num", whole(p.wins)),
+          h("span", "num soft", whole(p.kills)),
+        ),
       ),
     ),
   );
@@ -179,7 +245,8 @@ const seenKills = new Set<string>();
 
 function killFeed(kills: Kill[]): HTMLElement {
   const rows = kills.map((k) => {
-    const chain = k.chain.length > 1 ? k.chain.slice(0, -1).map((name) => h("span", "via", name)) : [];
+    const chain =
+      k.chain.length > 1 ? k.chain.slice(0, -1).map((name) => h("span", "via", name)) : [];
     return h(
       "li",
       seenKills.has(k.key) ? null : "fresh",
@@ -195,8 +262,17 @@ function killFeed(kills: Kill[]): HTMLElement {
 
 function roundResult(r: NonNullable<OverlayModel["roundResult"]>): Drawn {
   if (r.result !== "WIN") {
-    const why = r.result === "NONE" ? "Everyone went out: the round starts again" : "The round was stopped";
-    return { tone: "warn", body: h("div", "result", h("header", null, h("h2", null, `Round ${r.number}`)), h("p", "soft", why)) };
+    const why =
+      r.result === "NONE" ? "Everyone went out: the round starts again" : "The round was stopped";
+    return {
+      tone: "warn",
+      body: h(
+        "div",
+        "result",
+        h("header", null, h("h2", null, `Round ${r.number}`)),
+        h("p", "soft", why),
+      ),
+    };
   }
   const [winner, ...rest] = r.order;
   return {
@@ -204,9 +280,25 @@ function roundResult(r: NonNullable<OverlayModel["roundResult"]>): Drawn {
     body: h(
       "div",
       "result",
-      h("header", null, h("h2", null, `Round ${r.number}`), winner && h("p", "winner", winner.name, h("span", "soft", " wins"))),
+      h(
+        "header",
+        null,
+        h("h2", null, `Round ${r.number}`),
+        winner && h("p", "winner", winner.name, h("span", "soft", " wins")),
+      ),
       rest.length > 0 &&
-        h("ol", "order", ...rest.map((p) => h("li", p.left ? "left" : null, h("span", "num faint", p.position === null ? "left" : whole(p.position)), h("span", null, p.name)))),
+        h(
+          "ol",
+          "order",
+          ...rest.map((p) =>
+            h(
+              "li",
+              p.left ? "left" : null,
+              h("span", "num faint", p.position === null ? "left" : whole(p.position)),
+              h("span", null, p.name),
+            ),
+          ),
+        ),
     ),
   };
 }
@@ -216,7 +308,11 @@ function summary(s: NonNullable<OverlayModel["matchSummary"]>): Drawn {
   const rows = s.rows.map((p) => {
     const change =
       p.ratingBefore !== null && p.ratingAfter !== null
-        ? h("span", `change ${p.ratingAfter >= p.ratingBefore ? "up" : "down"}`, signed(p.ratingAfter - p.ratingBefore))
+        ? h(
+            "span",
+            `change ${p.ratingAfter >= p.ratingBefore ? "up" : "down"}`,
+            signed(p.ratingAfter - p.ratingBefore),
+          )
         : p.ratingAfter !== null
           ? h("span", "change up", "first rating")
           : h("span", "change none", "");
@@ -231,7 +327,16 @@ function summary(s: NonNullable<OverlayModel["matchSummary"]>): Drawn {
       anyRating && h("td", null, change),
     );
   });
-  const head = h("tr", null, h("th", null, ""), h("th", null, ""), h("th", null, "wins"), h("th", null, "kills"), anyRating && h("th", null, "rating"), anyRating && h("th", null, ""));
+  const head = h(
+    "tr",
+    null,
+    h("th", null, ""),
+    h("th", null, ""),
+    h("th", null, "wins"),
+    h("th", null, "kills"),
+    anyRating && h("th", null, "rating"),
+    anyRating && h("th", null, ""),
+  );
   const facts = [
     `${s.rounds} ${s.rounds === 1 ? "round" : "rounds"}`,
     s.topSpeed && `fastest ball ${whole(s.topSpeed.speed)} by ${s.topSpeed.name}`,
@@ -249,16 +354,30 @@ function summary(s: NonNullable<OverlayModel["matchSummary"]>): Drawn {
 }
 
 function session(s: NonNullable<OverlayModel["session"]>): Drawn {
-  const stat = (value: string, label: string) => h("div", "stat", h("span", "num big", value), h("span", "soft", label));
+  const stat = (value: string, label: string) =>
+    h("div", "stat", h("span", "num big", value), h("span", "soft", label));
   const change =
-    s.hostChange !== null && h("div", "stat", h("span", `num big change ${s.hostChange >= 0 ? "up" : "down"}`, signed(s.hostChange)), h("span", "soft", "your rating"));
+    s.hostChange !== null &&
+    h(
+      "div",
+      "stat",
+      h("span", `num big change ${s.hostChange >= 0 ? "up" : "down"}`, signed(s.hostChange)),
+      h("span", "soft", "your rating"),
+    );
   return {
     tone: "idle",
     body: h(
       "div",
       "session",
       h("header", null, h("h2", null, "This session")),
-      h("div", "stats", stat(whole(s.matches), s.matches === 1 ? "match" : "matches"), stat(whole(s.rounds), "rounds"), stat(whole(s.players), "players"), change),
+      h(
+        "div",
+        "stats",
+        stat(whole(s.matches), s.matches === 1 ? "match" : "matches"),
+        stat(whole(s.rounds), "rounds"),
+        stat(whole(s.players), "players"),
+        change,
+      ),
     ),
   };
 }
@@ -273,11 +392,17 @@ function tourney(t: NonNullable<OverlayModel["tourney"]>): Drawn {
       "div",
       "tourney",
       h("header", null, h("h2", null, t.name), h("span", "soft", t.label)),
-      h("p", "progress", h("span", null, progress), t.left !== null && !t.ended && h("span", "soft", t.left === 1 ? "1 round left" : `${t.left} rounds left`)),
+      h(
+        "p",
+        "progress",
+        h("span", null, progress),
+        t.left !== null &&
+          !t.ended &&
+          h("span", "soft", t.left === 1 ? "1 round left" : `${t.left} rounds left`),
+      ),
       t.limit !== null && bar,
       t.ended && h("p", "shot", "Take the verify screenshot now, while the final standings show"),
       placings("Standings", t.standings.slice(0, 5)),
     ),
   };
 }
-

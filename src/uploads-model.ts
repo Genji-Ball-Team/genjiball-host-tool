@@ -71,7 +71,14 @@ export interface HistoryEntry {
 }
 
 /** Mirrors `Answer` in src-tauri/src/uploads.rs. */
-export type Answer = { kind: "answered"; result: "stored" | "unchanged" | "duplicate"; region: string | null; matches: UploadedMatch[] } | { kind: "refused"; error: string; message: string };
+export type Answer =
+  | {
+      kind: "answered";
+      result: "stored" | "unchanged" | "duplicate";
+      region: string | null;
+      matches: UploadedMatch[];
+    }
+  | { kind: "refused"; error: string; message: string };
 
 /** Mirrors `QueueState` in src-tauri/src/watcher.rs. */
 export type QueueState = { kind: "playing" } | { kind: "due" } | { kind: "failed"; error: string };
@@ -99,7 +106,9 @@ export function describeProblem(problem: Problem): string {
     case "noToken":
       return "Paused: there's no host token for this server.";
     case "tokenRejected":
-      return problem.revoked ? "Paused: this token was revoked. Ask an admin for a new one." : "Paused: the server doesn't know this token.";
+      return problem.revoked
+        ? "Paused: this token was revoked. Ask an admin for a new one."
+        : "Paused: the server doesn't know this token.";
     case "noRegion":
       return "Paused: you have no home region yet. Pick the region you host in under Settings → Game.";
     case "local":
@@ -108,9 +117,12 @@ export function describeProblem(problem: Problem): string {
 }
 
 /** Where uploads stand, for the Uploads view's status line. */
-export function describeUploads(status: Pick<UploadStatus, "problem" | "dryRun" | "waiting">): string {
+export function describeUploads(
+  status: Pick<UploadStatus, "problem" | "dryRun" | "waiting">,
+): string {
   if (status.problem) return describeProblem(status.problem);
-  if (status.dryRun) return "Dry run: ranked logs are picked as usual but not uploaded. The debug panel (Settings → Advanced) lists them.";
+  if (status.dryRun)
+    return "Dry run: ranked logs are picked as usual but not uploaded. The debug panel (Settings → Advanced) lists them.";
   if (status.waiting === 1) return "Watching. 1 ranked log to upload.";
   if (status.waiting) return `Watching. ${status.waiting} ranked logs to upload.`;
   return "Watching for ranked matches.";
@@ -137,7 +149,9 @@ export function describeMatch(match: UploadedMatch): string {
       const reasons = match.reviewReasons
         .map((r) => (Object.hasOwn(reviewReasons, r) ? reviewReasons[r] : r))
         .filter((r): r is string => typeof r === "string");
-      return reasons.length ? `waiting for an admin: ${reasons.join(", ")}` : "waiting for an admin";
+      return reasons.length
+        ? `waiting for an admin: ${reasons.join(", ")}`
+        : "waiting for an admin";
     }
     case "rejected":
       return `rejected: ${match.rejection?.message || match.rejection?.code || "no reason given"}`;
@@ -151,14 +165,20 @@ export function describeAnswer(answer: Answer): { text: string; tone: Tone } {
   if (answer.result === "duplicate") return { text: "Already uploaded", tone: "muted" };
   if (!answer.matches.length) return { text: "No match in it", tone: "muted" };
   const text = answer.matches.map(describeMatch).join("; ");
-  const tone = answer.matches.every((m) => m.status === "accepted") ? "good" : answer.matches.some((m) => m.status === "rejected") ? "bad" : "muted";
+  const tone = answer.matches.every((m) => m.status === "accepted")
+    ? "good"
+    : answer.matches.some((m) => m.status === "rejected")
+      ? "bad"
+      : "muted";
   return { text: text.charAt(0).toUpperCase() + text.slice(1), tone };
 }
 
 /** The regions an upload's matches are stored in, as their ids in capitals (`EU`). */
 export function answerRegions(answer: Answer): string {
   if (answer.kind !== "answered") return "";
-  const regions = new Set(answer.matches.map((m) => m.region).filter((r): r is string => r !== null));
+  const regions = new Set(
+    answer.matches.map((m) => m.region).filter((r): r is string => r !== null),
+  );
   if (!regions.size && answer.region) regions.add(answer.region);
   return [...regions].map((r) => r.toUpperCase()).join(", ");
 }
@@ -166,7 +186,10 @@ export function answerRegions(answer: Answer): string {
 export function describeQueued(queued: QueueState): { text: string; tone: Tone } {
   switch (queued.kind) {
     case "playing":
-      return { text: "Being played: uploaded when the match ends or the log stops growing", tone: "muted" };
+      return {
+        text: "Being played: uploaded when the match ends or the log stops growing",
+        tone: "muted",
+      };
     case "due":
       return { text: "Waiting to upload", tone: "muted" };
     case "failed":

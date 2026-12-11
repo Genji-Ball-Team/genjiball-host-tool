@@ -1,5 +1,5 @@
 import { parseLog } from "../parser/parse";
-import type { ParsedMatch, ParsedRound } from "../parser/types";
+import type { ParsedMatch, ParsedRound, TourneyInfo } from "../parser/types";
 import { acceptedLogFormats, unrankedReasons } from "../match-config";
 import { readLog, type MatchView } from "../match-model";
 import type { Feed, MatchResult, PlayerRating, Standing } from "./feed";
@@ -139,17 +139,25 @@ export function overlayModel(feed: Feed, log: ReadLog, now: number): OverlayMode
   return {
     logging: logging(feed, match, view, now),
     uploads: uploads(feed),
-    afk: { on: feed.host.afk, sitOut: feed.host.afkSitOut, keys: feed.hotkeys.find((h) => h.action === "afk")?.keys ?? null },
+    afk: {
+      on: feed.host.afk,
+      sitOut: feed.host.afkSitOut,
+      keys: feed.hotkeys.find((h) => h.action === "afk")?.keys ?? null,
+    },
     logCopies: feed.logCopies,
     rankedCode: rankedCode(feed, now),
     roster: match && lobby.length > 0 ? roster(lobby, feed.ratings) : null,
     eliminations: live && { round: live.number, out: live.out },
-    standings: view && view.players.length > 0 && (view.rounds.length > 0 || live) ? view.players.map(placing) : null,
+    standings:
+      view && view.players.length > 0 && (view.rounds.length > 0 || live)
+        ? view.players.map(placing)
+        : null,
     killFeed: match && match.kills.length > 0 ? killFeed(match, nameOf, feed.killFeedShown) : null,
     roundResult: match && view && !live ? roundResult(match.rounds.at(-1), nameOf) : null,
-    matchSummary: match && view && match.endResult !== null ? summary(match, view, feed.result, nameOf) : null,
+    matchSummary:
+      match && view && match.endResult !== null ? summary(match, view, feed.result, nameOf) : null,
     session: session(feed, match),
-    tourney: match?.tourney && view ? tourney(match, view, feed) : null,
+    tourney: match?.tourney && view ? tourney(match, match.tourney, view, feed) : null,
     names: lobby.map((p) => p.name),
     matchKey: match?.matchKey || null,
   };
@@ -179,24 +187,56 @@ export function ago(secs: number): string {
   return `${Math.floor(secs / 3600)} h`;
 }
 
-function logging(feed: Feed, match: ParsedMatch | null, view: MatchView | null, now: number): StatusLine {
+function logging(
+  feed: Feed,
+  match: ParsedMatch | null,
+  view: MatchView | null,
+  now: number,
+): StatusLine {
   if (feed.logError) return { tone: "bad", title: "Not logging", detail: feed.logError };
-  if (!feed.log) return { tone: "warn", title: "No Workshop log yet", detail: "Turn on the inspector log file in Overwatch's options" };
+  if (!feed.log)
+    return {
+      tone: "warn",
+      title: "No Workshop log yet",
+      detail: "Turn on the inspector log file in Overwatch's options",
+    };
   const quiet = since(feed.logWrittenAt, now);
   const growing = quiet !== null && quiet < feed.quietSecs;
   if (!match) {
     return growing
-      ? { tone: "warn", title: "Log without ranked lines", detail: "Is the lobby on the ranked code?" }
+      ? {
+          tone: "warn",
+          title: "Log without ranked lines",
+          detail: "Is the lobby on the ranked code?",
+        }
       : { tone: "idle", title: "Lobby idle", detail: "No ranked match in the newest log" };
   }
   if (match.unranked.length > 0) {
-    return { tone: "bad", title: "Unranked: won't count", detail: match.unranked.map((r) => unrankedReasons[r] ?? r).join("; ") };
+    return {
+      tone: "bad",
+      title: "Unranked: won't count",
+      detail: match.unranked.map((r) => unrankedReasons[r] ?? r).join("; "),
+    };
   }
-  if (!growing) return { tone: "idle", title: "Lobby idle", detail: quiet === null ? null : `Log quiet for ${ago(quiet)}` };
-  if (match.endResult !== null) return { tone: "good", title: "Match over", detail: "Uploading it" };
-  const round = view?.live ? `Round ${view.live.number}` : view && view.rounds.length > 0 ? `Between rounds` : "Waiting for round 1";
+  if (!growing)
+    return {
+      tone: "idle",
+      title: "Lobby idle",
+      detail: quiet === null ? null : `Log quiet for ${ago(quiet)}`,
+    };
+  if (match.endResult !== null)
+    return { tone: "good", title: "Match over", detail: "Uploading it" };
+  const round = view?.live
+    ? `Round ${view.live.number}`
+    : view && view.rounds.length > 0
+      ? `Between rounds`
+      : "Waiting for round 1";
   const players = match.players.filter((p) => p.leaveTime === null).length;
-  return { tone: "good", title: "Recording", detail: `${round}, ${players} ${players === 1 ? "player" : "players"}` };
+  return {
+    tone: "good",
+    title: "Recording",
+    detail: `${round}, ${players} ${players === 1 ? "player" : "players"}`,
+  };
 }
 
 const problems: Record<string, string> = {
@@ -211,26 +251,43 @@ const problems: Record<string, string> = {
 
 function uploads(feed: Feed): StatusLine {
   const { host } = feed;
-  if (host.problem) return { tone: "bad", title: "Uploads paused", detail: problems[host.problem.kind] ?? host.problem.kind };
+  if (host.problem)
+    return {
+      tone: "bad",
+      title: "Uploads paused",
+      detail: problems[host.problem.kind] ?? host.problem.kind,
+    };
   if (host.dryRun) return { tone: "warn", title: "Dry run", detail: "Nothing is uploaded" };
-  if (host.retrying) return { tone: "warn", title: "Upload failed, retrying", detail: host.retrying };
+  if (host.retrying)
+    return { tone: "warn", title: "Upload failed, retrying", detail: host.retrying };
   const last = host.last;
   if (!last) return { tone: "idle", title: "No uploads yet", detail: null };
-  if (last.queued?.kind === "playing") return { tone: "idle", title: "Uploads when the match ends", detail: last.file };
+  if (last.queued?.kind === "playing")
+    return { tone: "idle", title: "Uploads when the match ends", detail: last.file };
   if (last.queued?.kind === "due") return { tone: "idle", title: "Uploading", detail: last.file };
-  if (last.queued?.kind === "failed") return { tone: "warn", title: "Upload failed", detail: last.queued.error };
+  if (last.queued?.kind === "failed")
+    return { tone: "warn", title: "Upload failed", detail: last.queued.error };
   const answer = last.answer;
   if (!answer) return { tone: "idle", title: "Not uploaded yet", detail: last.file };
-  if (answer.kind === "refused") return { tone: "bad", title: "Upload refused", detail: answer.message };
+  if (answer.kind === "refused")
+    return { tone: "bad", title: "Upload refused", detail: answer.message };
   const latest = answer.matches.at(-1);
   if (!latest) return { tone: "good", title: "Uploaded", detail: `Nothing new (${answer.result})` };
   switch (latest.status) {
     case "accepted":
       return { tone: "good", title: "Uploaded and counted", detail: waitingNote(host.waiting) };
     case "review":
-      return { tone: "warn", title: "Uploaded: in review", detail: "An admin checks it before it counts" };
+      return {
+        tone: "warn",
+        title: "Uploaded: in review",
+        detail: "An admin checks it before it counts",
+      };
     case "rejected":
-      return { tone: "bad", title: "Uploaded: won't count", detail: latest.rejection?.message ?? null };
+      return {
+        tone: "bad",
+        title: "Uploaded: won't count",
+        detail: latest.rejection?.message ?? null,
+      };
     default:
       return { tone: "idle", title: `Uploaded: ${latest.status}`, detail: null };
   }
@@ -242,8 +299,18 @@ function waitingNote(waiting: number): string | null {
 
 function rankedCode(feed: Feed, now: number): StatusLine {
   const age = since(feed.rankedCode.builtAt, now);
-  if (age === null) return { tone: "warn", title: "Ranked code not copied", detail: "Copy it on Home before you host" };
-  if (age > feed.rankedCode.staleSecs) return { tone: "warn", title: `Ranked code copied ${ago(age)} ago`, detail: "Its rank tags may be stale" };
+  if (age === null)
+    return {
+      tone: "warn",
+      title: "Ranked code not copied",
+      detail: "Copy it on Home before you host",
+    };
+  if (age > feed.rankedCode.staleSecs)
+    return {
+      tone: "warn",
+      title: `Ranked code copied ${ago(age)} ago`,
+      detail: "Its rank tags may be stale",
+    };
   return { tone: "good", title: `Ranked code copied ${ago(age)} ago`, detail: null };
 }
 
@@ -274,13 +341,25 @@ function roster(lobby: ParsedMatch["players"], ratings: PlayerRating[]): Roster 
   };
 }
 
-function killFeed(match: ParsedMatch, nameOf: (id: number | null) => string | null, shown: number): Kill[] {
+function killFeed(
+  match: ParsedMatch,
+  nameOf: (id: number | null) => string | null,
+  shown: number,
+): Kill[] {
   const kills: Kill[] = [];
   match.kills.forEach((kill, i) => {
     // The deflects since the kill before it in the same round led to this one.
-    const before = match.kills.slice(0, i).filter((k) => k.round === kill.round).at(-1);
+    const before = match.kills
+      .slice(0, i)
+      .filter((k) => k.round === kill.round)
+      .at(-1);
     const deflects =
-      kill.round === null ? [] : match.deflects.filter((d) => d.round === kill.round && d.time <= kill.time && (!before || d.time > before.time));
+      kill.round === null
+        ? []
+        : match.deflects.filter(
+            (d) =>
+              d.round === kill.round && d.time <= kill.time && (!before || d.time > before.time),
+          );
     const chain: string[] = [];
     for (const d of deflects) {
       const name = nameOf(d.id) ?? "?";
@@ -298,19 +377,39 @@ function killFeed(match: ParsedMatch, nameOf: (id: number | null) => string | nu
   return kills.slice(-shown).reverse();
 }
 
-function roundResult(round: ParsedRound | undefined, nameOf: (id: number | null) => string | null): RoundResult | null {
+function roundResult(
+  round: ParsedRound | undefined,
+  nameOf: (id: number | null) => string | null,
+): RoundResult | null {
   if (!round) return null;
-  const order: RoundResult["order"] = (round.finishingOrder ?? []).map((id, i) => ({ position: i + 1, name: nameOf(id) ?? "?", left: false }));
-  for (const id of round.leftIds) order.push({ position: null, name: nameOf(id) ?? "?", left: true });
+  const order: RoundResult["order"] = (round.finishingOrder ?? []).map((id, i) => ({
+    position: i + 1,
+    name: nameOf(id) ?? "?",
+    left: false,
+  }));
+  for (const id of round.leftIds)
+    order.push({ position: null, name: nameOf(id) ?? "?", left: true });
   return { number: round.number, result: round.result, order };
 }
 
-function summary(match: ParsedMatch, view: MatchView, result: MatchResult | null, nameOf: (id: number | null) => string | null): MatchSummary {
+function summary(
+  match: ParsedMatch,
+  view: MatchView,
+  result: MatchResult | null,
+  nameOf: (id: number | null) => string | null,
+): MatchSummary {
   const rows = view.players.map((p) => {
     const rated = result?.players.find((r) => nameKey(r.name) === nameKey(p.name));
-    return { ...placing(p), ratingBefore: rated?.ratingBefore ?? null, ratingAfter: rated?.ratingAfter ?? null };
+    return {
+      ...placing(p),
+      ratingBefore: rated?.ratingBefore ?? null,
+      ratingAfter: rated?.ratingAfter ?? null,
+    };
   });
-  const top = match.deflects.reduce<(typeof match.deflects)[number] | null>((best, d) => (!best || d.speed > best.speed ? d : best), null);
+  const top = match.deflects.reduce<(typeof match.deflects)[number] | null>(
+    (best, d) => (!best || d.speed > best.speed ? d : best),
+    null,
+  );
   return {
     rows,
     rounds: match.rounds.length,
@@ -328,14 +427,20 @@ function session(feed: Feed, match: ParsedMatch | null): Session | null {
   if (host) {
     for (const r of results) {
       const me = r.players.find((p) => nameKey(p.name) === nameKey(host));
-      if (me?.ratingBefore != null && me.ratingAfter != null) hostChange = (hostChange ?? 0) + me.ratingAfter - me.ratingBefore;
+      if (me?.ratingBefore != null && me.ratingAfter != null)
+        hostChange = (hostChange ?? 0) + me.ratingAfter - me.ratingBefore;
     }
   }
-  return { matches, rounds: results.reduce((n, r) => n + r.rounds, 0), players: players.size, host, hostChange };
+  return {
+    matches,
+    rounds: results.reduce((n, r) => n + r.rounds, 0),
+    players: players.size,
+    host,
+    hostChange,
+  };
 }
 
-function tourney(match: ParsedMatch, view: MatchView, feed: Feed): TourneyPanel {
-  const info = match.tourney!;
+function tourney(match: ParsedMatch, info: TourneyInfo, view: MatchView, feed: Feed): TourneyPanel {
   const lobby = feed.tourneys.find((t) => t.lobbyKey === info.lobbyKey);
   const round = view.live?.number ?? match.rounds.at(-1)?.number ?? 0;
   const limit = info.roundLimit ?? lobby?.roundLimit ?? null;

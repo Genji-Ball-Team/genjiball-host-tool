@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerRegions, describeAnswer, describeQueued, describeUploads, onSite, type Answer, type UploadedMatch } from "../src/uploads-model";
+import { answerRegions, describeAnswer, describeQueued, describeUploads, onSite, retryLabel, type Answer, type UploadedMatch } from "../src/uploads-model";
 
 const match = (change: Partial<UploadedMatch> = {}): UploadedMatch => ({
   matchKey: "482913507226",
@@ -71,5 +71,19 @@ describe("onSite", () => {
     expect(onSite(match({ matchId: 7, status: "void" }))).toBe(true);
     expect(onSite(match({ matchId: 7, status: "review" }))).toBe(false);
     expect(onSite(match())).toBe(false);
+  });
+});
+
+describe("the retry button", () => {
+  const refused: Answer = { kind: "refused", error: "bad_request", message: "X-Region isn't one of the regions" };
+  it("retries a failed upload, and sends a refused file again", () => {
+    expect(retryLabel({ answer: null, queued: { kind: "failed", error: "offline" } })).toBe("Retry now");
+    expect(retryLabel({ answer: refused, queued: { kind: "failed", error: "offline" } })).toBe("Retry now");
+    expect(retryLabel({ answer: refused, queued: null })).toBe("Send again");
+  });
+  it("has none for an upload the server took, or a file still waiting", () => {
+    expect(retryLabel({ answer: answered([match()]), queued: null })).toBeNull();
+    expect(retryLabel({ answer: refused, queued: { kind: "due" } })).toBeNull();
+    expect(retryLabel({ answer: null, queued: { kind: "playing" } })).toBeNull();
   });
 });

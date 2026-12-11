@@ -361,7 +361,8 @@ impl Uploader {
     }
 
     /// Tries a failed upload of `file` again now, through the usual queue: its backoff is dropped
-    /// and the loop woken. A file that isn't a failed upload (it was uploaded since) is left alone.
+    /// and the loop woken. A file the server refused is sent once more (`Tracker::resend`). Any
+    /// other file (it was uploaded since) is left alone.
     pub fn retry(&self, file: String) {
         self.retries.lock().unwrap().push(file);
         self.wake();
@@ -621,9 +622,21 @@ impl Run {
             self.dry_sent.clear();
             self.dry_since = None;
         }
-        // The retries the host asked for, before the poll picks what's due.
+        // The retries the host asked for, before the poll picks what's due: a failed upload drops
+        // its backoff, and a file the server refused is sent once more.
         for file in std::mem::take(&mut *uploader.retries.lock().unwrap()) {
-            self.tracker.retry(&file);
+            let refused = uploader
+                .record
+                .lock()
+                .unwrap()
+                .get(&server_url, &file)
+                .is_some_and(|s| matches!(s.answer, Answer::Refused { .. }));
+            if refused {
+                log::info!("Sending {file} again, as asked: the server refused it before");
+                self.tracker.resend(&file);
+            } else {
+                self.tracker.retry(&file);
+            }
         }
         let poll = {
             let record = uploader.record.lock().unwrap();

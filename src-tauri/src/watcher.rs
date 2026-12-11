@@ -2,7 +2,7 @@
 //! only when it changed, and picks the ranked files that changed since they were last sent and
 //! either have a new `MATCH_END` or stopped growing (`Timing::quiet`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -212,6 +212,9 @@ pub struct Tracker {
     /// When the last poll began (`Seen::next`, before it listed the folder): its observation of
     /// the live log.
     seen: Seen,
+    /// Files the server refused that the host asked to send again (`resend`): polled as if they
+    /// were never sent, until an upload of them is recorded (`sent`).
+    resend: HashSet<String>,
     /// Set from the settings before each poll.
     pub timing: Timing,
 }
@@ -234,6 +237,7 @@ impl Tracker {
         if self.folder != folder {
             self.folder = folder.to_path_buf();
             self.files.clear();
+            self.resend.clear();
         }
         let quiet = self.timing.quiet;
         let mut poll = Poll::default();
@@ -275,7 +279,12 @@ impl Tracker {
                 continue;
             }
             let size = meta.len();
-            let last = sent(&name);
+            // Refused, and the host asked to send it again: as if it never was.
+            let last = if self.resend.contains(&name) {
+                None
+            } else {
+                sent(&name)
+            };
             // Uploaded as it is: no need to read it (a folder of old matches is skipped this way).
             // Only the live log is, after this loop, as AFK follows what's in it.
             if last.is_some_and(|s| s.size == size) {
@@ -420,6 +429,7 @@ impl Tracker {
     /// The upload of `name` worked, or won't work however often it's tried. Either way it's in the
     /// upload record now, so it's no longer waiting.
     pub fn sent(&mut self, name: &str) {
+        self.resend.remove(name);
         if let Some(t) = self.files.get_mut(name) {
             t.failures = 0;
             t.retry_at = None;
@@ -451,6 +461,18 @@ impl Tracker {
                 true
             }
             _ => false,
+        }
+    }
+
+    /// The host asked to send `name` again, which the server refused (it's in the upload record
+    /// at its size, so a poll leaves it alone): the next polls pick it as if it was never sent,
+    /// without a backoff, until an upload of it is recorded (`sent`), whatever the server says
+    /// then. A refusal is only sent again this way, never by itself.
+    pub fn resend(&mut self, name: &str) {
+        self.resend.insert(name.to_string());
+        if let Some(t) = self.files.get_mut(name) {
+            t.failures = 0;
+            t.retry_at = None;
         }
     }
 
@@ -1115,6 +1137,39 @@ mod tests {
             Poll::default()
         );
         assert!(tracker.queue().is_empty());
+    }
+
+    #[test]
+    fn resend_sends_a_refused_file_once_more() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut tracker = Tracker::default();
+        let now = Instant::now();
+        write(dir.path(), NAME, EXAMPLE, Duration::ZERO);
+        // Refused at its size: in the record, so left alone.
+        let refused = |_: &str| {
+            Some(Sent {
+                size: EXAMPLE.len() as u64,
+                match_ends: 1,
+            })
+        };
+        let poll = |tracker: &mut Tracker| {
+            tracker
+                .poll(dir.path(), now, SystemTime::now(), EPOCH, refused)
+                .unwrap()
+        };
+        assert_eq!(poll(&mut tracker), Poll::default());
+        assert!(!tracker.retry(NAME), "not a failed upload");
+
+        tracker.resend(NAME);
+        assert_eq!(names(&poll(&mut tracker)), [NAME]);
+        // Failed meanwhile (offline): still sent again, after its backoff.
+        tracker.failed(NAME, now, None, "offline".into());
+        assert!(poll(&mut tracker).due.is_empty());
+        assert!(tracker.retry(NAME));
+        assert_eq!(names(&poll(&mut tracker)), [NAME]);
+        // Recorded again (refused or not): left alone from then on.
+        tracker.sent(NAME);
+        assert_eq!(poll(&mut tracker), Poll::default());
     }
 
     #[test]

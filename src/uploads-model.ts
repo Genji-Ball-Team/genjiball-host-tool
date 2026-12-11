@@ -174,6 +174,16 @@ export function describeQueued(queued: QueueState): { text: string; tone: Tone }
   }
 }
 
+/**
+ * The history line's retry button, if it has one: "Retry now" for a failed upload, "Send again"
+ * for a file the server refused (`Uploader::retry` sends it once more).
+ */
+export function retryLabel(entry: Pick<HistoryEntry, "answer" | "queued">): string | null {
+  if (entry.queued?.kind === "failed") return "Retry now";
+  if (!entry.queued && entry.answer?.kind === "refused") return "Send again";
+  return null;
+}
+
 /** Only accepted and voided matches are on the site (`server::is_public`). */
 export function onSite(match: UploadedMatch): match is UploadedMatch & { matchId: number } {
   return match.matchId !== null && (match.status === "accepted" || match.status === "void");

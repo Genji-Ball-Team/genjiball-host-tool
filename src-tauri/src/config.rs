@@ -114,6 +114,14 @@ pub const AFK_FILE: &str = "afk.json";
 /// uploaded minutes after it ends; this leaves room for a host who stays offline for weeks.
 pub const AFK_KEEP_SECS: u64 = 30 * 24 * 3600;
 
+/// The most matches `X-Host-Afk` may list (`hostMatchKeysMax` in genjiball-ranked): the server
+/// answers `400` to more. A file holding more matches with AFK rounds sends the newest ones.
+pub const HOST_AFK_MAX_MATCHES: usize = 50;
+
+/// The most AFK rounds `X-Host-Afk` may list for one match (`hostAfkMaxRounds` in
+/// genjiball-ranked): the server answers `400` to more. The lowest are sent, as the server keeps.
+pub const HOST_AFK_MAX_ROUNDS: usize = 1000;
+
 /// Workshop log files are `Log-<date>-<time>.txt`; anything else in the folder is left alone.
 pub const LOG_FILE_PREFIX: &str = "Log-";
 pub const LOG_FILE_SUFFIX: &str = ".txt";
@@ -142,6 +150,11 @@ pub const QUIET_SECS: Tunable = Tunable {
 
 /// The server refuses bigger uploads (`maxUploadBytes` in genjiball-ranked).
 pub const MAX_UPLOAD_BYTES: u64 = 512 * 1024;
+
+/// The most of a log the live lobby, the debug panel and the overlay's copy count read on each
+/// poll (`watcher::read_tail`): its end, where the match being played is. A log far over the
+/// upload limit isn't read whole every few seconds.
+pub const LIVE_READ_MAX_BYTES: u64 = 4 * 1024 * 1024;
 
 /// The wait before retrying a failed upload (server down, offline), doubled after each failure
 /// of the same file up to `RETRY_MAX_SECS`. A `Retry-After` from the server wins, however long; on

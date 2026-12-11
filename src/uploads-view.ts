@@ -1,7 +1,7 @@
 /**
  * The Uploads view: where uploads stand, the region they go as, and the history, a page at a time,
- * each upload with its answer, "Retry now", "View on the site" and "Show match". What it says is
- * worked out in `uploads-model.ts`.
+ * each upload with its answer, "Retry now" (or "Send again" for a refused file), "View on the
+ * site" and "Show match". What it says is worked out in `uploads-model.ts`.
  */
 import { invoke } from "@tauri-apps/api/core";
 import { el, node } from "./dom";
@@ -9,7 +9,7 @@ import { flash } from "./home-view";
 import { watchLog, type LogWatch } from "./match-view";
 import { tourneyLabel } from "./tourneys-view";
 import { gbButton, type GbButton } from "./ui";
-import { answerRegions, describeAnswer, describeQueued, describeUploads, onSite, type HistoryEntry, type HistoryPage, type UploadStatus } from "./uploads-model";
+import { answerRegions, describeAnswer, describeQueued, describeUploads, onSite, retryLabel, type HistoryEntry, type HistoryPage, type UploadStatus } from "./uploads-model";
 import { markView } from "./views";
 
 /** What the view needs from the rest of the window. */
@@ -91,9 +91,8 @@ function historyItem(entry: HistoryEntry): HTMLLIElement {
   if (entry.queued && answer) item.append(span(`Last upload: ${answer.text}`, "muted"));
 
   const actions = node("div", "", "row");
-  if (entry.queued?.kind === "failed") {
-    actions.append(button("Retry now", () => invoke<void>("retry_upload", { file: entry.file })));
-  }
+  const retry = retryLabel(entry);
+  if (retry) actions.append(button(retry, () => invoke<void>("retry_upload", { file: entry.file })));
   const matches = entry.answer?.kind === "answered" ? entry.answer.matches.filter(onSite) : [];
   for (const match of matches) {
     actions.append(button(matches.length > 1 ? `Match ${match.matchId} on the site` : "View on the site", () => invoke<void>("open_match", { matchId: match.matchId })));

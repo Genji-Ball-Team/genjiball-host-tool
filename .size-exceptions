@@ -1,0 +1,5 @@
+# Files over the size limit (STYLE.md, File size), each with an issue to split it. Only shrinks.
+src/main.ts # issue: TODO
+src-tauri/src/lib.rs # issue: TODO
+src-tauri/src/server.rs # issue: TODO
+src-tauri/src/uploader.rs # issue: TODO

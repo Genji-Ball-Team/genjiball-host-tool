@@ -11,13 +11,15 @@
     "vite:dev": "vite",
     "vite:build": "tsc --noEmit && vite build",
     "icons": "tauri icon app-icon.svg && node -e \"for (const d of ['android', 'ios']) require('fs').rmSync('src-tauri/icons/' + d, { recursive: true })\"",
+    "prepare": "gb-hooks install",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint .",
+    "lint": "prettier --check . && oxlint && gb-size",
     "check:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml --check && cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings && cargo test --manifest-path src-tauri/Cargo.toml",
     "test": "vitest run",
     "check:parser": "node scripts/parser.mjs check",
     "sync:parser": "node scripts/parser.mjs sync",
-    "check": "npm run typecheck && npm run lint && npm run test && npm run check:parser && npm run check:rust"
+    "check": "npm run typecheck && npm run lint && npm run test && npm run check:parser && npm run check:rust",
+    "format": "prettier --write ."
   },
   "repository": {
     "type": "git",
@@ -30,19 +32,21 @@
   "engines": {
     "node": ">=22"
   },
+  "prettier": "@genji-ball-team/style/prettier",
   "dependencies": {
     "@genji-ball-team/ui": "^0.3.0",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-dialog": "^2.8.1"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
+    "@genji-ball-team/style": "file:../genji-ball-team-style-2.0.0.tgz",
     "@tauri-apps/cli": "^2",
     "@types/node": "^22.20.5",
-    "eslint": "^10.12.0",
     "happy-dom": "^20.14.5",
-    "typescript": "^6.0.3",
-    "typescript-eslint": "^8.71.0",
+    "oxlint": "^1.97.0",
+    "oxlint-tsgolint": "^7.0.2009",
+    "prettier": "^3.10.2",
+    "typescript": "^7.0.2",
     "vite": "^8.0.16",
     "vitest": "^5.0.3"
   }

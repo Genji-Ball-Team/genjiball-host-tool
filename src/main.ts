@@ -963,7 +963,7 @@ function takeUncopied(): { built: RankedCode; at: number } | null {
 }
 
 /** How long "Copy ranked code" says "Copied" after a copy, in milliseconds. */
-const COPIED_MS = 1600;
+const copiedMs = 1600;
 let copiedTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** The ranked code button's look: at rest, building (the library's spinner), or just copied. */
@@ -973,8 +973,8 @@ function setCodeButton(mode: "idle" | "building" | "copied"): void {
   copy.dataset.mode = mode;
   copy.busy = mode === "building";
   if (mode === "copied") {
-    copy.flash("Copied ✓", COPIED_MS);
-    copiedTimer = setTimeout(() => setCodeButton("idle"), COPIED_MS);
+    copy.flash("Copied ✓", copiedMs);
+    copiedTimer = setTimeout(() => setCodeButton("idle"), copiedMs);
   }
 }
 

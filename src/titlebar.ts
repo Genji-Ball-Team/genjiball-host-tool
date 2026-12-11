@@ -9,11 +9,11 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { el } from "./dom";
 
 /** How long the pointer rests on maximise before the snap layouts show, in milliseconds (Windows waits about as long). */
-const SNAP_HOVER_MS = 500;
+const snapHoverMs = 500;
 
 /** The maximise button's icon: one square, or two for restore. */
-const MAXIMIZE_ICON = "M1.5 1.5h7v7h-7z";
-const RESTORE_ICON = "M1.5 3.5h5v5h-5zM3.5 3.5v-2h5v5h-2";
+const maximizeIcon = "M1.5 1.5h7v7h-7z";
+const restoreIcon = "M1.5 3.5h5v5h-5zM3.5 3.5v-2h5v5h-2";
 
 /** The connection state next to the title: what Home's status card says, in a word or two. */
 export function setTitlebarState(
@@ -32,7 +32,7 @@ async function showMaximized(): Promise<void> {
   const maximized = await getCurrentWindow().isMaximized();
   el<SVGPathElement>("window-maximize-icon").setAttribute(
     "d",
-    maximized ? RESTORE_ICON : MAXIMIZE_ICON,
+    maximized ? restoreIcon : maximizeIcon,
   );
   const label = maximized ? "Restore" : "Maximise";
   const button = el("window-maximize");
@@ -50,7 +50,7 @@ export async function setupTitlebar(): Promise<void> {
   let snapTimer: ReturnType<typeof setTimeout> | undefined;
   const maximize = el("window-maximize");
   maximize.addEventListener("pointerenter", () => {
-    snapTimer = setTimeout(() => void invoke("show_snap_layouts"), SNAP_HOVER_MS);
+    snapTimer = setTimeout(() => void invoke("show_snap_layouts"), snapHoverMs);
   });
   maximize.addEventListener("pointerleave", () => clearTimeout(snapTimer));
   maximize.addEventListener("pointerdown", () => clearTimeout(snapTimer));

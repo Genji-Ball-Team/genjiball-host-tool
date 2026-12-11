@@ -8,23 +8,23 @@ import { el } from "./dom";
 import type { GbTabs } from "./ui";
 import "./ui";
 
-export const VIEWS = ["home", "match", "uploads", "tourneys", "settings"] as const;
-export type View = (typeof VIEWS)[number];
+export const views = ["home", "match", "uploads", "tourneys", "settings"] as const;
+export type View = (typeof views)[number];
 
-export const PANES = ["account", "game", "lobby", "overlay", "updates", "advanced"] as const;
-export type Pane = (typeof PANES)[number];
+export const panes = ["account", "game", "lobby", "overlay", "updates", "advanced"] as const;
+export type Pane = (typeof panes)[number];
 
-const VIEW_KEY = "view";
-const PANE_KEY = "settingsPane";
+const viewKey = "view";
+const paneKey = "settingsPane";
 
 /** The view to open with: the one kept from last time, else Home. */
 export function savedView(stored: string | null): View {
-  return VIEWS.find((v) => v === stored) ?? "home";
+  return views.find((v) => v === stored) ?? "home";
 }
 
 /** The Settings pane to open with: the one kept from last time, else Account. */
 export function savedPane(stored: string | null): Pane {
-  return PANES.find((p) => p === stored) ?? "account";
+  return panes.find((p) => p === stored) ?? "account";
 }
 
 /** `localStorage`, which can be off or full: then nothing is kept, and the window goes on. */
@@ -85,13 +85,13 @@ export function showView(view: View): void {
   if (view === current) return;
   current = view;
   mark(
-    VIEWS,
+    views,
     view,
     (v) => `view-${v}`,
     (v) => `nav-${v}`,
   );
   moveMarker(el(`nav-${view}`));
-  store(VIEW_KEY, view);
+  store(viewKey, view);
   for (const listener of listeners) listener(view);
 }
 
@@ -99,8 +99,8 @@ export function showView(view: View): void {
 function choosePane(pane: Pane): void {
   if (pane === currentPane) return;
   currentPane = pane;
-  el<GbTabs>("settings-tabs").selected = PANES.indexOf(pane);
-  store(PANE_KEY, pane);
+  el<GbTabs>("settings-tabs").selected = panes.indexOf(pane);
+  store(paneKey, pane);
 }
 
 /** Shows a Settings pane, in the Settings view. */
@@ -115,14 +115,14 @@ export function setupViews(): void {
   window.addEventListener("resize", () => {
     if (current) moveMarker(el(`nav-${current}`));
   });
-  for (const v of VIEWS) el(`nav-${v}`).addEventListener("click", () => showView(v));
+  for (const v of views) el(`nav-${v}`).addEventListener("click", () => showView(v));
   // A tab picked by click or arrow key.
   const tabs = el<GbTabs>("settings-tabs");
   tabs.addEventListener("change", (e) => {
-    if (e.target === tabs) choosePane(PANES[tabs.selected] ?? "account");
+    if (e.target === tabs) choosePane(panes[tabs.selected] ?? "account");
   });
-  choosePane(savedPane(stored(PANE_KEY)));
-  showView(savedView(stored(VIEW_KEY)));
+  choosePane(savedPane(stored(paneKey)));
+  showView(savedView(stored(viewKey)));
 }
 
 /** Marks a view's sidebar button as needing the host: a red dot, and its name says so. */

@@ -211,14 +211,15 @@ function liveRound(round: NonNullable<MatchView["live"]>): HTMLElement {
 function summary(m: MatchView, live: boolean): HTMLElement[] {
   const top = m.players.filter((p) => p.place === 1 && p.roundWins > 0);
   const parts: HTMLElement[] = [];
-  if (top.length) {
+  const [first] = top;
+  if (first) {
     const podium = node("p", "", "podium");
     const label = live || !m.ended ? "Leading" : top.length > 1 ? "Shared win" : "Winner";
     const inner = node("span");
     inner.append(
       node("small", label),
       node("b", top.map((p) => p.name).join(" & ")),
-      node("small", `${count(top[0]!.roundWins, "round")} won, ${count(top[0]!.kills, "kill")}`),
+      node("small", `${count(first.roundWins, "round")} won, ${count(first.kills, "kill")}`),
     );
     podium.append(inner);
     parts.push(podium);
@@ -234,7 +235,8 @@ function summary(m: MatchView, live: boolean): HTMLElement[] {
   ];
   head.querySelectorAll("th").forEach((th, i) => {
     th.scope = "col";
-    if (titles[i]) th.title = titles[i]!;
+    const title = titles[i];
+    if (title) th.title = title;
   });
   const body = m.players.map((p) => {
     const tr = row(
@@ -249,7 +251,7 @@ function summary(m: MatchView, live: boolean): HTMLElement[] {
       ],
       ["place num", "name"],
     );
-    tr.querySelector(".name")!.append(playerName(p));
+    tr.querySelector(".name")?.append(playerName(p));
     if (p.place === 1 && top.length) tr.className = "first";
     return tr;
   });

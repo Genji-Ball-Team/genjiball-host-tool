@@ -1,11 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { example } from "./fixture";
 import { readLog, type MatchView } from "../src/match-model";
 
 function only(text: string): MatchView {
   const { matches } = readLog(text);
   expect(matches).toHaveLength(1);
-  return matches[0]!;
+  const [first] = matches;
+  assert(first);
+  return first;
 }
 
 const standings = (m: MatchView) =>
@@ -21,7 +23,7 @@ const standings = (m: MatchView) =>
 
 /** Each row's cell in a round as the site's grid shows it: L, the place, W for the winner, or "–". */
 const column = (m: MatchView, round: number) =>
-  m.rounds[round]!.cells.map((c) =>
+  m.rounds[round]?.cells.map((c) =>
     c === null ? "" : c.left ? "L" : c.won ? "W" : String(c.position ?? "–"),
   );
 
@@ -49,7 +51,7 @@ describe("the example log", () => {
       [5, "Mochi", 0, 0, 1, 0, false],
       [5, "Tidal", 0, 0, 1, 0, true],
     ]);
-    expect(match.players[0]!.host).toBe(true);
+    expect(match.players[0]?.host).toBe(true);
     expect(match.players.map((p) => p.ids)).toEqual([[1], [6], [4], [5], [3], [2]]);
   });
 
@@ -63,7 +65,7 @@ describe("the example log", () => {
     expect(column(match, 0)).toEqual(["W", "", "4", "2", "3", "L"]);
     expect(column(match, 1)).toEqual(["3", "W", "4", "2", "5", ""]);
     expect(column(match, 2)).toEqual(["W", "5", "2", "3", "4", ""]);
-    expect(match.rounds[0]!.cells[0]).toEqual({
+    expect(match.rounds[0]?.cells[0]).toEqual({
       position: 1,
       won: true,
       left: false,
@@ -75,7 +77,7 @@ describe("the example log", () => {
   it("counts, with a review for the two players named Ghost", () => {
     expect(match.rejected).toEqual([]);
     expect(match.review.map((r) => r.code)).toEqual(["duplicate_name"]);
-    expect(match.review[0]!.message).toContain('"Ghost"');
+    expect(match.review[0]?.message).toContain('"Ghost"');
     expect(match.problems).toEqual([]);
   });
 });

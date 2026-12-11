@@ -221,7 +221,8 @@ function isRated(order: readonly number[] | null): order is number[] {
 }
 
 function roundView(round: ParsedRound, players: PlayerView[], match: ParsedMatch): RoundView {
-  const rated = isRated(round.finishingOrder);
+  const ratedOrder = isRated(round.finishingOrder) ? round.finishingOrder : null;
+  const rated = ratedOrder !== null;
   return {
     number: round.number,
     result: round.result,
@@ -230,7 +231,7 @@ function roundView(round: ParsedRound, players: PlayerView[], match: ParsedMatch
     cells: players.map((player) => {
       const id = round.playerIds.find((i) => player.ids.includes(i));
       if (id === undefined) return null;
-      const position = rated ? round.finishingOrder!.indexOf(id) + 1 : 0;
+      const position = ratedOrder ? ratedOrder.indexOf(id) + 1 : 0;
       return {
         position: position || null,
         won: round.result === "WIN" && round.winnerId === id,

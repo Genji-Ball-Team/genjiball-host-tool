@@ -163,7 +163,7 @@ let historyRevision = -1;
 let seenUploads: { server: string; keys: Set<string> } | null = null;
 /** When each new upload came in, while it's lit up (the `.fresh` animation's length). */
 const freshSince = new Map<string, number>();
-const FRESH_MS = 2000;
+const freshMs = 2000;
 
 function renderHistory(page: HistoryPage): void {
   // Past the end gives the last page: stay there.
@@ -188,7 +188,7 @@ function renderHistory(page: HistoryPage): void {
     items.forEach((item, i) => {
       const since = freshSince.get(keys[i] ?? "");
       if (since === undefined) return;
-      if (now - since > FRESH_MS) freshSince.delete(keys[i] ?? "");
+      if (now - since > freshMs) freshSince.delete(keys[i] ?? "");
       else flash(item, now - since);
     });
   }

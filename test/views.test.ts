@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  PANES,
-  VIEWS,
+  panes,
+  views,
   markView,
   onViewChange,
   savedPane,
@@ -26,13 +26,13 @@ describe("the sidebar", () => {
   beforeEach(() => {
     localStorage.clear();
     document.body.innerHTML = [
-      ...VIEWS.map(
+      ...views.map(
         (v) =>
           `<button id="nav-${v}" title="${v}"><i id="nav-${v}-dot" hidden></i></button><section id="view-${v}"></section>`,
       ),
       `<gb-tabs id="settings-tabs" label="Settings">`,
-      ...PANES.map((p) => `<button id="pane-${p}-tab"></button>`),
-      ...PANES.map((p) => `<div id="pane-${p}"></div>`),
+      ...panes.map((p) => `<button id="pane-${p}-tab"></button>`),
+      ...panes.map((p) => `<div id="pane-${p}"></div>`),
       `</gb-tabs>`,
     ].join("");
   });

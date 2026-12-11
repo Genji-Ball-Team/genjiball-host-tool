@@ -149,13 +149,18 @@ function save(
 }
 
 /** The widget switches, by Settings group. */
-function widgetGroups(container: HTMLElement, on: string[], stream: boolean): void {
+function widgetGroups(
+  container: HTMLElement,
+  widgets: OverlayView["widgets"],
+  on: string[],
+  stream: boolean,
+): void {
   container.replaceChildren();
-  const groups = [...new Set(view!.widgets.map((w) => w.group))];
+  const groups = [...new Set(widgets.map((w) => w.group))];
   for (const group of groups) {
     const box = node("fieldset");
     box.append(node("legend", group));
-    for (const widget of view!.widgets.filter((w) => w.group === group)) {
+    for (const widget of widgets.filter((w) => w.group === group)) {
       const field = node("gb-field");
       field.label = widget.label;
       field.title = widget.help;
@@ -192,10 +197,10 @@ function hotkeysWith(current: OverlayView, action: string, keys: string): Record
   );
 }
 
-function hotkeyInputs(): void {
+function hotkeyInputs(hotkeys: OverlayView["hotkeys"]): void {
   const container = el("overlay-hotkeys");
   container.replaceChildren();
-  for (const hotkey of view!.hotkeys) {
+  for (const hotkey of hotkeys) {
     const label = node("label", hotkey.label);
     const input = node("input", "", "hotkey");
     input.type = "text";
@@ -250,11 +255,11 @@ function render(v: OverlayView): void {
   const edit = el<GbButton>("overlay-edit");
   edit.textContent = v.editing ? "Done editing" : "Edit layout";
   el("overlay-reset").hidden = Object.keys(v.settings.layout ?? {}).length === 0;
-  widgetGroups(el("overlay-widgets"), v.widgetsOn, false);
+  widgetGroups(el("overlay-widgets"), v.widgets, v.widgetsOn, false);
   range("overlay-opacity", v.opacity, v.opacityRange);
   range("overlay-scale", v.scale, v.scaleRange);
   el<HTMLInputElement>("overlay-with-game").checked = v.onlyWithGame;
-  hotkeyInputs();
+  hotkeyInputs(v.hotkeys);
   const errors = el("overlay-hotkey-error");
   errors.hidden = v.hotkeyErrors.length === 0;
   errors.textContent = v.hotkeyErrors.join(". ");
@@ -270,7 +275,7 @@ function render(v: OverlayView): void {
   port.min = String(v.streamPortRange.min);
   port.max = String(v.streamPortRange.max);
   if (document.activeElement !== port) port.value = String(v.streamPort);
-  widgetGroups(el("stream-widgets"), v.streamWidgetsOn, true);
+  widgetGroups(el("stream-widgets"), v.widgets, v.streamWidgetsOn, true);
 }
 
 export function setupOverlaySettings(ctx: Context): void {

@@ -1301,7 +1301,7 @@ gb-toast-region {
   }
 }
 
-/* Something new just came in (an upload): lit up once. The length is FRESH_MS in main.ts. */
+/* Something new just came in (an upload): lit up once. The length is `freshMs` in uploads-view.ts. */
 .fresh {
   animation: fresh 2s ease-out both;
 }

@@ -12,7 +12,8 @@ import { docks, draw, h, widgetLabels } from "./widgets";
  * share of the screen, and each its size as a share of its normal size, so they fit any resolution.
  */
 
-const root = document.getElementById("overlay")!;
+const root = document.getElementById("overlay");
+if (!root) throw new Error("#overlay is missing from overlay.html");
 const columns = {
   left: h("div", "dock left"),
   right: h("div", "dock right"),
@@ -48,7 +49,7 @@ let sizeSave: number | undefined;
 const layoutNow = (): Layout => pending?.layout ?? feed?.layout ?? {};
 const sizesNow = (): Sizes => pending?.sizes ?? feed?.sizes ?? {};
 const sizeRangeNow = (): [number, number, number] => feed?.sizeRange ?? [0.5, 2.5, 0.1];
-const canEdit = () => Boolean(feed?.editing && source.saveLayout);
+const canEdit = () => Boolean(feed?.editing) && source.saveLayout !== undefined;
 
 /** Reads the feed: the timer, change events, saves and menu actions all go through here, never two at once. */
 const poll = oneAtATime(async () => {
@@ -254,7 +255,8 @@ function grip(key: string): HTMLElement {
     if (!canEdit() || e.button !== 0) return;
     e.stopPropagation();
     closeMenu();
-    const widget = widgets.get(key)!;
+    const widget = widgets.get(key);
+    if (!widget) return;
     const start = sizesNow()[key] ?? 1;
     const box = widget.el.getBoundingClientRect();
     const from = { x: e.clientX, y: e.clientY };

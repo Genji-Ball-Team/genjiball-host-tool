@@ -59,7 +59,7 @@ interface Candidate {
 type Line = { text: string; tone: Tone };
 
 /** How often the countdowns are written again, in milliseconds. */
-const COUNTDOWN_TICK_MS = 1000;
+const countdownTickMs = 1000;
 
 let context: () => TourneyContext;
 let status: TourneysStatus | null = null;
@@ -570,5 +570,5 @@ export async function setupTourneys(get: () => TourneyContext): Promise<void> {
     // A code window opened (or a start passed): draw the buttons again.
     if (status?.lobbies.some((l) => drawnStates.get(l.id) !== codeState(l, new Date(now)).kind))
       draw();
-  }, COUNTDOWN_TICK_MS);
+  }, countdownTickMs);
 }

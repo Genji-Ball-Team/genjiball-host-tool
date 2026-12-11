@@ -1,5 +1,5 @@
 import { parseLog } from "../parser/parse";
-import type { ParsedMatch, ParsedRound } from "../parser/types";
+import type { ParsedMatch, ParsedRound, TourneyInfo } from "../parser/types";
 import { acceptedLogFormats, unrankedReasons } from "../match-config";
 import { readLog, type MatchView } from "../match-model";
 import type { Feed, MatchResult, PlayerRating, Standing } from "./feed";
@@ -157,7 +157,7 @@ export function overlayModel(feed: Feed, log: ReadLog, now: number): OverlayMode
     matchSummary:
       match && view && match.endResult !== null ? summary(match, view, feed.result, nameOf) : null,
     session: session(feed, match),
-    tourney: match?.tourney && view ? tourney(match, view, feed) : null,
+    tourney: match?.tourney && view ? tourney(match, match.tourney, view, feed) : null,
     names: lobby.map((p) => p.name),
     matchKey: match?.matchKey || null,
   };
@@ -440,8 +440,7 @@ function session(feed: Feed, match: ParsedMatch | null): Session | null {
   };
 }
 
-function tourney(match: ParsedMatch, view: MatchView, feed: Feed): TourneyPanel {
-  const info = match.tourney!;
+function tourney(match: ParsedMatch, info: TourneyInfo, view: MatchView, feed: Feed): TourneyPanel {
   const lobby = feed.tourneys.find((t) => t.lobbyKey === info.lobbyKey);
   const round = view.live?.number ?? match.rounds.at(-1)?.number ?? 0;
   const limit = info.roundLimit ?? lobby?.roundLimit ?? null;

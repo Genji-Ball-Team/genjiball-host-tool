@@ -208,6 +208,9 @@ class MatchParser {
         const ids = list(f[1]).map(int);
         if (number === null) return "bad round number";
         if (ids.some((id) => id === null)) return "bad player id list";
+        // A finished round's number again would break the stored match (one row per round number):
+        // keep the first, report the repeat. A round dropped unfinished may start again.
+        if (this.match.rounds.some((r) => r.number === number)) return `round ${number} was already played`;
         if (this.round) this.dropRound(`round ${this.round.number} has no ROUND_END before round ${number}`);
         const playerIds = ids as number[];
         const unknown = playerIds.filter((id) => !this.players.has(id));

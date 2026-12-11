@@ -3,19 +3,38 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { copyBuilt, shortcut, type Keys } from "../src/desktop";
 
-const press = (key: string, code: string, mods: Partial<Keys> = {}): Keys => ({ key, code, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, ...mods });
+const press = (key: string, code: string, mods: Partial<Keys> = {}): Keys => ({
+  key,
+  code,
+  ctrlKey: false,
+  shiftKey: false,
+  altKey: false,
+  metaKey: false,
+  ...mods,
+});
 
 describe("shortcut", () => {
   it("switches views with Ctrl and a digit, on any layout", () => {
-    expect(shortcut(press("1", "Digit1", { ctrlKey: true }))).toEqual({ kind: "view", view: "home" });
-    expect(shortcut(press("&", "Digit1", { ctrlKey: true }))).toEqual({ kind: "view", view: "home" });
-    expect(shortcut(press("5", "Numpad5", { ctrlKey: true }))).toEqual({ kind: "view", view: "settings" });
+    expect(shortcut(press("1", "Digit1", { ctrlKey: true }))).toEqual({
+      kind: "view",
+      view: "home",
+    });
+    expect(shortcut(press("&", "Digit1", { ctrlKey: true }))).toEqual({
+      kind: "view",
+      view: "home",
+    });
+    expect(shortcut(press("5", "Numpad5", { ctrlKey: true }))).toEqual({
+      kind: "view",
+      view: "settings",
+    });
     expect(shortcut(press("9", "Digit9", { ctrlKey: true }))).toBeNull();
     expect(shortcut(press("1", "Digit1"))).toBeNull();
   });
 
   it("copies the ranked code with Ctrl+Shift+C", () => {
-    expect(shortcut(press("C", "KeyC", { ctrlKey: true, shiftKey: true }))).toEqual({ kind: "copyRankedCode" });
+    expect(shortcut(press("C", "KeyC", { ctrlKey: true, shiftKey: true }))).toEqual({
+      kind: "copyRankedCode",
+    });
     // Plain Ctrl+C copies text as usual.
     expect(shortcut(press("c", "KeyC", { ctrlKey: true }))).toBeNull();
   });
@@ -53,9 +72,13 @@ describe("copyBuilt", () => {
   });
 
   it("keeps a code it couldn't copy, and says to click again", async () => {
-    vi.stubGlobal("navigator", { clipboard: { writeText: async () => Promise.reject(new Error("Document is not focused")) } });
+    vi.stubGlobal("navigator", {
+      clipboard: { writeText: async () => Promise.reject(new Error("Document is not focused")) },
+    });
     const keep = vi.fn();
-    await expect(copyBuilt("code", keep)).rejects.toThrow("Built the code but couldn't copy it (Document is not focused). Click again to copy.");
+    await expect(copyBuilt("code", keep)).rejects.toThrow(
+      "Built the code but couldn't copy it (Document is not focused). Click again to copy.",
+    );
     expect(keep).toHaveBeenCalledOnce();
   });
 });

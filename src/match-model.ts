@@ -1,6 +1,12 @@
 import { parseLog, stripPrefix } from "./parser/parse";
 import type { ParsedMatch, ParsedPlayer, ParsedRound, RoundResult } from "./parser/types";
-import { acceptedLogFormats, mapNames, minMatchPlayers, minRatedRoundPlayers, unrankedReasons } from "./match-config";
+import {
+  acceptedLogFormats,
+  mapNames,
+  minMatchPlayers,
+  minRatedRoundPlayers,
+  unrankedReasons,
+} from "./match-config";
 
 /**
  * A log's matches as the site's match page shows them, read with the server's own parser
@@ -100,7 +106,9 @@ export function readLog(text: string): LogView {
   const parsed = parseLog(text, { acceptedFormats: acceptedLogFormats });
   const last = parsed.matches.length - 1;
   return {
-    matches: parsed.matches.map((match, i) => matchView(match, i === last ? openRound(text, match) : null)),
+    matches: parsed.matches.map((match, i) =>
+      matchView(match, i === last ? openRound(text, match) : null),
+    ),
     legacy: parsed.legacy,
   };
 }
@@ -131,7 +139,15 @@ function matchView(match: ParsedMatch, live: OpenRound | null): MatchView {
     }
   }
   const players = rows
-    .map((row) => ({ ...row, place: 1 + rows.filter((o) => o.roundWins > row.roundWins || (o.roundWins === row.roundWins && o.kills > row.kills)).length }))
+    .map((row) => ({
+      ...row,
+      place:
+        1 +
+        rows.filter(
+          (o) =>
+            o.roundWins > row.roundWins || (o.roundWins === row.roundWins && o.kills > row.kills),
+        ).length,
+    }))
     // Leavers last among a shared place.
     .sort((a, b) => a.place - b.place || Number(a.left) - Number(b.left));
 
@@ -146,7 +162,9 @@ function matchView(match: ParsedMatch, live: OpenRound | null): MatchView {
     rounds: match.rounds.map((round) => roundView(round, players, match)),
     live: live && {
       number: live.number,
-      alive: live.playerIds.filter((id) => !live.elims.some((e) => e.id === id) && !live.leftIds.includes(id)).map((id) => nameOf(id) ?? `#${id}`),
+      alive: live.playerIds
+        .filter((id) => !live.elims.some((e) => e.id === id) && !live.leftIds.includes(id))
+        .map((id) => nameOf(id) ?? `#${id}`),
       out: live.elims.map((e) => ({ name: nameOf(e.id) ?? `#${e.id}`, by: nameOf(e.killerId) })),
       left: live.leftIds.map((id) => nameOf(id) ?? `#${id}`),
     },
@@ -163,14 +181,27 @@ function playerRows(players: ParsedPlayer[]): Row[] {
   const rows: Row[] = [];
   const stays = new Map<number, ParsedPlayer>(players.map((p) => [p.id, p]));
   for (const player of players) {
-    const back = rows.find((row) => nameKey(row.name) === nameKey(player.name) && row.ids.every((id) => stays.get(id)?.leaveTime !== null));
+    const back = rows.find(
+      (row) =>
+        nameKey(row.name) === nameKey(player.name) &&
+        row.ids.every((id) => stays.get(id)?.leaveTime !== null),
+    );
     if (back) {
       back.ids.push(player.id);
       back.host ||= player.host;
       back.left = player.leaveTime !== null;
       continue;
     }
-    rows.push({ name: player.name, ids: [player.id], host: player.host, left: player.leaveTime !== null, roundWins: 0, kills: 0, deflects: 0, longestStreak: 0 });
+    rows.push({
+      name: player.name,
+      ids: [player.id],
+      host: player.host,
+      left: player.leaveTime !== null,
+      roundWins: 0,
+      kills: 0,
+      deflects: 0,
+      longestStreak: 0,
+    });
   }
   return rows;
 }
@@ -220,9 +251,13 @@ function rejections(match: ParsedMatch): Reason[] {
     reasons.push({ code: "unranked", message: `Unranked: ${unrankedReasons[reason] ?? reason}` });
   }
   const rated = new Set<number>();
-  for (const round of match.rounds) if (isRated(round.finishingOrder)) round.finishingOrder.forEach((id) => rated.add(id));
+  for (const round of match.rounds)
+    if (isRated(round.finishingOrder)) round.finishingOrder.forEach((id) => rated.add(id));
   if (rated.size < minMatchPlayers) {
-    const message = rated.size === 0 ? "No rated round" : `${rated.size} players in rated rounds, the minimum is ${minMatchPlayers}`;
+    const message =
+      rated.size === 0
+        ? "No rated round"
+        : `${rated.size} players in rated rounds, the minimum is ${minMatchPlayers}`;
     reasons.push({ code: "too_few_players", message });
   }
   return reasons;
@@ -235,10 +270,20 @@ function reviews(match: ParsedMatch): Reason[] {
   // who hadn't left. The file is read to the end, so "hadn't left" is a later (or no) `LEAVE`.
   const names = new Set<string>();
   match.players.forEach((p, i) => {
-    if (match.players.slice(0, i).some((o) => o.name === p.name && (o.leaveTime === null || o.leaveTime > p.joinTime))) names.add(p.name);
+    if (
+      match.players
+        .slice(0, i)
+        .some((o) => o.name === p.name && (o.leaveTime === null || o.leaveTime > p.joinTime))
+    )
+      names.add(p.name);
   });
   const list = [...names].map((n) => `"${n}"`).join(", ");
-  return [{ code: "duplicate_name", message: `Two players named ${list || "the same"} at once: an admin checks the match before it counts` }];
+  return [
+    {
+      code: "duplicate_name",
+      message: `Two players named ${list || "the same"} at once: an admin checks the match before it counts`,
+    },
+  ];
 }
 
 interface OpenRound {
@@ -256,21 +301,29 @@ interface OpenRound {
 function openRound(text: string, match: ParsedMatch): OpenRound | null {
   if (match.endResult !== null || match.rejection?.code === "unknown_format") return null;
   let round: OpenRound | null = null;
-  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).slice(match.startLine);
+  const lines = text
+    .replace(/^\uFEFF/, "")
+    .split(/\r?\n/)
+    .slice(match.startLine);
   for (const line of lines) {
     const [type, , ...f] = stripPrefix(line).split("|");
     if (type === "ROUND_START") {
       const number = whole(f[0]);
       const ids = (f[1] ?? "").split(",").filter(Boolean).map(whole);
-      round = number === null || ids.some((id) => id === null) ? null : { number, playerIds: ids as number[], elims: [], leftIds: [] };
+      round =
+        number === null || ids.some((id) => id === null)
+          ? null
+          : { number, playerIds: ids as number[], elims: [], leftIds: [] };
     } else if (type === "ROUND_END") {
       round = null;
     } else if (type === "ELIM" && round && whole(f[0]) === round.number) {
       const id = whole(f[1]);
-      if (id !== null && round.playerIds.includes(id)) round.elims.push({ id, killerId: f[2] ? whole(f[2]) : null });
+      if (id !== null && round.playerIds.includes(id))
+        round.elims.push({ id, killerId: f[2] ? whole(f[2]) : null });
     } else if (type === "LEAVE" && round) {
       const id = whole(f[0]);
-      if (id !== null && round.playerIds.includes(id) && !round.elims.some((e) => e.id === id)) round.leftIds.push(id);
+      if (id !== null && round.playerIds.includes(id) && !round.elims.some((e) => e.id === id))
+        round.leftIds.push(id);
     }
   }
   return round;

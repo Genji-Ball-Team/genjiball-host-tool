@@ -44,39 +44,39 @@ npm run dev     # run the app with hot reload
 npm run build   # build the installer
 ```
 
-| Command | Use |
-|---|---|
-| `npm run dev` | Run the app with hot reload |
-| `npm run check` | Typecheck, lint, the frontend's tests, the parser check (needs the network), `cargo fmt --check`, clippy and `cargo test`. What CI runs |
-| `npm run sync:parser` | Copy the server's log parser into `src/parser/` (see AGENTS.md) |
-| `npm run build` | Build the Windows installer into `src-tauri/target/release/bundle/nsis/` |
-| `npm run icons` | Regenerate the app icons from `app-icon.svg` |
+| Command               | Use                                                                                                                                     |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`         | Run the app with hot reload                                                                                                             |
+| `npm run check`       | Typecheck, lint, the frontend's tests, the parser check (needs the network), `cargo fmt --check`, clippy and `cargo test`. What CI runs |
+| `npm run sync:parser` | Copy the server's log parser into `src/parser/` (see AGENTS.md)                                                                         |
+| `npm run build`       | Build the Windows installer into `src-tauri/target/release/bundle/nsis/`                                                                |
+| `npm run icons`       | Regenerate the app icons from `app-icon.svg`                                                                                            |
 
 CI builds the installer for every push and PR; download it from the run's "installer" artifact.
 
 ## Layout
 
-| Path | What |
-|---|---|
-| `src/` | The window: TypeScript and CSS, built with Vite |
-| `src-tauri/` | The Rust side: file watching, uploads, settings. Tauri config in `tauri.conf.json` |
-| `src-tauri/src/config.rs` | Every tunable and its default |
-| `src-tauri/src/settings.rs`, `credentials.rs`, `dpapi.rs` | The settings file, and the host token (Credential Manager, or a DPAPI-encrypted file) |
-| `src-tauri/src/server.rs` | Requests to the ranked server |
-| `src-tauri/src/updates.rs` | The self-update: checks GitHub releases, installs a signed update |
-| `src-tauri/src/watcher.rs`, `log_scan.rs` | Which log files to upload, and when |
-| `src-tauri/src/uploader.rs`, `uploads.rs`, `history.rs` | The upload loop, the record of what was uploaded (`uploads.json`) and the history the window lists |
-| `src-tauri/src/match_log.rs`, `src/match-*.ts`, `src/parser/` | The match view: a log's complete lines, parsed with the server's own parser (a copy; never edit it) |
-| `src-tauri/src/afk.rs` | Host AFK: the rounds that start while it's on, per match (`afk.json`), sent as `X-Host-Afk`; follows the game's host sit-out |
-| `src-tauri/src/lobby.rs`, `live_lobby.rs` | The live lobby: lists the host's lobby on the site while a ranked match is played |
-| `src-tauri/src/release.rs`, `github.rs`, `ranked_code.rs` | The ranked code: the GenjiBall-CE release it's built on, and the rank tags and data center filled in |
-| `src-tauri/src/tourney.rs`, `tourneys.rs`, `src/tourneys-view.ts` | Tourneys: the host's assigned lobbies and their notifications, the tourney code's rule, the region a tourney log is uploaded as, and the verify screenshot |
-| `src-tauri/src/logging.rs`, `diagnostics.rs` | The tool's own log, and the diagnostics export for bug reports |
-| `src-tauri/src/debug.rs`, `src/debug-view.ts` | The debug panel: the latest uploads and dry runs, and the newest log's last events |
-| `src-tauri/src/overlay.rs`, `overlay_window.rs`, `ratings.rs`, `stream.rs`, `src/overlay/`, `src/overlay-settings.ts` | The overlay (experimental): its window over the game, hotkeys, what it shows, the lobby's ratings, and the stream page for OBS |
-| `src-tauri/src/log_folder.rs`, `snap.rs` | The Workshop log and screenshots folders, and Windows' snap layouts for the custom title bar |
-| `test/` | The frontend's tests (Vitest) |
-| `src-tauri/capabilities/` | What each window is allowed to call |
+| Path                                                                                                                  | What                                                                                                                                                       |
+| --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/`                                                                                                                | The window: TypeScript and CSS, built with Vite                                                                                                            |
+| `src-tauri/`                                                                                                          | The Rust side: file watching, uploads, settings. Tauri config in `tauri.conf.json`                                                                         |
+| `src-tauri/src/config.rs`                                                                                             | Every tunable and its default                                                                                                                              |
+| `src-tauri/src/settings.rs`, `credentials.rs`, `dpapi.rs`                                                             | The settings file, and the host token (Credential Manager, or a DPAPI-encrypted file)                                                                      |
+| `src-tauri/src/server.rs`                                                                                             | Requests to the ranked server                                                                                                                              |
+| `src-tauri/src/updates.rs`                                                                                            | The self-update: checks GitHub releases, installs a signed update                                                                                          |
+| `src-tauri/src/watcher.rs`, `log_scan.rs`                                                                             | Which log files to upload, and when                                                                                                                        |
+| `src-tauri/src/uploader.rs`, `uploads.rs`, `history.rs`                                                               | The upload loop, the record of what was uploaded (`uploads.json`) and the history the window lists                                                         |
+| `src-tauri/src/match_log.rs`, `src/match-*.ts`, `src/parser/`                                                         | The match view: a log's complete lines, parsed with the server's own parser (a copy; never edit it)                                                        |
+| `src-tauri/src/afk.rs`                                                                                                | Host AFK: the rounds that start while it's on, per match (`afk.json`), sent as `X-Host-Afk`; follows the game's host sit-out                               |
+| `src-tauri/src/lobby.rs`, `live_lobby.rs`                                                                             | The live lobby: lists the host's lobby on the site while a ranked match is played                                                                          |
+| `src-tauri/src/release.rs`, `github.rs`, `ranked_code.rs`                                                             | The ranked code: the GenjiBall-CE release it's built on, and the rank tags and data center filled in                                                       |
+| `src-tauri/src/tourney.rs`, `tourneys.rs`, `src/tourneys-view.ts`                                                     | Tourneys: the host's assigned lobbies and their notifications, the tourney code's rule, the region a tourney log is uploaded as, and the verify screenshot |
+| `src-tauri/src/logging.rs`, `diagnostics.rs`                                                                          | The tool's own log, and the diagnostics export for bug reports                                                                                             |
+| `src-tauri/src/debug.rs`, `src/debug-view.ts`                                                                         | The debug panel: the latest uploads and dry runs, and the newest log's last events                                                                         |
+| `src-tauri/src/overlay.rs`, `overlay_window.rs`, `ratings.rs`, `stream.rs`, `src/overlay/`, `src/overlay-settings.ts` | The overlay (experimental): its window over the game, hotkeys, what it shows, the lobby's ratings, and the stream page for OBS                             |
+| `src-tauri/src/log_folder.rs`, `snap.rs`                                                                              | The Workshop log and screenshots folders, and Windows' snap layouts for the custom title bar                                                               |
+| `test/`                                                                                                               | The frontend's tests (Vitest)                                                                                                                              |
+| `src-tauri/capabilities/`                                                                                             | What each window is allowed to call                                                                                                                        |
 
 ## Contributing
 

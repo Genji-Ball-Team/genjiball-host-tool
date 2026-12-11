@@ -10,13 +10,24 @@ import { watchLog, type LogWatch } from "./match-view";
 import type { TourneysStatus } from "./tourney-model";
 import type { Fix } from "./home-model";
 import { homeFolderChanged, renderHome, setupHome } from "./home-view";
-import { renderTourneys, screenshotsDue, setupTourneys, tourneyContextChanged } from "./tourneys-view";
+import {
+  renderTourneys,
+  screenshotsDue,
+  setupTourneys,
+  tourneyContextChanged,
+} from "./tourneys-view";
 import { setupTitlebar } from "./titlebar";
 import { toast } from "./toast";
 import type { GbButton } from "./ui";
 import { renderOverlaySettings, setupOverlaySettings, type OverlayView } from "./overlay-settings";
 import { closeMatchViews, renderUploads, setupUploads, showHistoryPage } from "./uploads-view";
-import { describeAnswer, describeQueued, type AfkStatus, type Host, type UploadStatus } from "./uploads-model";
+import {
+  describeAnswer,
+  describeQueued,
+  type AfkStatus,
+  type Host,
+  type UploadStatus,
+} from "./uploads-model";
 import { currentView, onViewChange, setupViews, showPane, showView } from "./views";
 
 /** Mirrors `AppState` in src-tauri/src/lib.rs. */
@@ -128,7 +139,8 @@ interface LobbyStatus {
   serverUrl: string;
   on: boolean;
   /** What's being played in the live log. */
-  live: { kind: "idle" } | { kind: "unranked" } | { kind: "playing"; players: number; names: string[] };
+  live:
+    { kind: "idle" } | { kind: "unranked" } | { kind: "playing"; players: number; names: string[] };
   /** The lobby as the site lists it, `null` when it isn't listed. Mirrors `ListedLobby` in src-tauri/src/server.rs. */
   listed: { region: string; name: string | null; players: number } | null;
   problem: LobbyProblem | null;
@@ -181,10 +193,18 @@ function regionLabel(id: string): string {
 /** The region choice: the home region (named once it's known), then each region. */
 function renderRegion(): void {
   const select = el<HTMLSelectElement>("region");
-  const home = homeRegion === undefined ? "Home region" : homeRegion === null ? "Home region (none set)" : `Home region (${regionLabel(homeRegion)})`;
+  const home =
+    homeRegion === undefined
+      ? "Home region"
+      : homeRegion === null
+        ? "Home region (none set)"
+        : `Home region (${regionLabel(homeRegion)})`;
   const options = [{ id: "", label: home }, ...state.regions];
   if (select.options.length !== options.length || select.options.item(0)?.textContent !== home) {
-    fillSelect(select, options.map((r) => ({ value: r.id, label: r.label })));
+    fillSelect(
+      select,
+      options.map((r) => ({ value: r.id, label: r.label })),
+    );
   }
   select.value = state.region ?? "";
 }
@@ -203,17 +223,27 @@ function renderDataCenters(): void {
           select,
           [...d.names, state.bestAvailable].map((name, i) => ({
             value: name,
-            label: name === state.bestAvailable ? "Best available (the game picks)" : i === 0 ? `${name} (default)` : name,
+            label:
+              name === state.bestAvailable
+                ? "Best available (the game picks)"
+                : i === 0
+                  ? `${name} (default)`
+                  : name,
           })),
         );
         select.addEventListener("change", () => {
           void busy(
             async () => {
-              const next = await invoke<AppState>("set_data_center", { region: d.region, name: select.value });
+              const next = await invoke<AppState>("set_data_center", {
+                region: d.region,
+                name: select.value,
+              });
               // A code kept for the old data center is no use now.
               uncopied = null;
               await show(next);
-              toast(`${regionLabel(d.region)}: ${select.value === state.bestAvailable ? "the game picks the data center" : `lobbies on ${select.value}`}`);
+              toast(
+                `${regionLabel(d.region)}: ${select.value === state.bestAvailable ? "the game picks the data center" : `lobbies on ${select.value}`}`,
+              );
             },
             (m) => {
               toast(`Couldn't save the data center`, m, "error");
@@ -226,7 +256,8 @@ function renderDataCenters(): void {
       }),
     );
   }
-  for (const d of state.dataCenters) el<HTMLSelectElement>(`data-center-${d.region}`).value = d.chosen;
+  for (const d of state.dataCenters)
+    el<HTMLSelectElement>(`data-center-${d.region}`).value = d.chosen;
 }
 
 function setRegionStatus(text: string, tone: Tone = "muted"): void {
@@ -281,7 +312,9 @@ function render(): void {
   el("version").textContent = `v${state.version}`;
   const settingsError = el("settings-error");
   settingsError.hidden = !state.settingsError;
-  settingsError.textContent = state.settingsError ? `${state.settingsError}. Uploads are paused until it's fixed. The defaults are shown; changing a setting writes a new file.` : "";
+  settingsError.textContent = state.settingsError
+    ? `${state.settingsError}. Uploads are paused until it's fixed. The defaults are shown; changing a setting writes a new file.`
+    : "";
 
   el("welcome").hidden = state.hasToken;
   el("server").textContent = state.serverUrl;
@@ -318,7 +351,8 @@ function render(): void {
     "This folder isn't there yet. Overwatch creates it with your first screenshot; if yours go elsewhere, choose that folder.",
   );
   el("screenshot-folder-reset").hidden = shots?.source !== "custom";
-  if (shots?.source === "custom" || (shots && !shots.exists)) el<HTMLDetailsElement>("screenshot-settings").open = true;
+  if (shots?.source === "custom" || (shots && !shots.exists))
+    el<HTMLDetailsElement>("screenshot-settings").open = true;
   tourneyContextChanged();
 
   renderRegion();
@@ -338,7 +372,13 @@ function renderUpdateSettings(): void {
   el<HTMLInputElement>("update-auto").checked = state.autoUpdateCheck;
   const select = el<HTMLSelectElement>("update-channel");
   if (select.options.length !== state.updateChannels.length) {
-    fillSelect(select, state.updateChannels.map((channel) => ({ value: channel, label: updateChannelLabels[channel] ?? channel })));
+    fillSelect(
+      select,
+      state.updateChannels.map((channel) => ({
+        value: channel,
+        label: updateChannelLabels[channel] ?? channel,
+      })),
+    );
   }
   select.value = state.updateChannel;
   el("update-auto-note").textContent = state.autoUpdateCheck
@@ -354,7 +394,13 @@ function renderDebug(): void {
 
   const select = el<HTMLSelectElement>("log-level");
   if (select.options.length !== state.logLevels.length) {
-    fillSelect(select, state.logLevels.map((level) => ({ value: level, label: level === state.defaultLogLevel ? `${level} (default)` : level })));
+    fillSelect(
+      select,
+      state.logLevels.map((level) => ({
+        value: level,
+        label: level === state.defaultLogLevel ? `${level} (default)` : level,
+      })),
+    );
   }
   select.value = state.logLevel ?? state.defaultLogLevel;
   el<HTMLInputElement>("dry-run").checked = state.dryRun;
@@ -413,7 +459,8 @@ function advancedValues(): Record<string, number> {
     const text = tunableInput(t.key).value.trim();
     if (!text) continue;
     const value = Number(text);
-    if (!Number.isInteger(value) || value < 0) throw new Error(`${t.label} must be a whole number of seconds`);
+    if (!Number.isInteger(value) || value < 0)
+      throw new Error(`${t.label} must be a whole number of seconds`);
     values[t.key] = value;
   }
   return values;
@@ -430,8 +477,12 @@ function renderAfk(afk: AfkStatus): void {
   el<HTMLInputElement>("afk-toggle").checked = afk.on;
   const line = el("afk-state");
   const rounds = afk.latest?.rounds ?? [];
-  const skipped = rounds.length ? ` Not rated for you so far: round${rounds.length === 1 ? "" : "s"} ${rounds.join(", ")} of the latest match.` : "";
-  const on = afk.sitOut ? "On: you sit out in the game (Crouch + Interact plays from the next round)." : "On.";
+  const skipped = rounds.length
+    ? ` Not rated for you so far: round${rounds.length === 1 ? "" : "s"} ${rounds.join(", ")} of the latest match.`
+    : "";
+  const on = afk.sitOut
+    ? "On: you sit out in the game (Crouch + Interact plays from the next round)."
+    : "On.";
   line.textContent = afk.on ? `${on}${skipped}` : "Off: your rounds are rated.";
   line.className = afk.on ? "status bad" : "status muted";
   const error = el("afk-error");
@@ -442,7 +493,12 @@ function renderAfk(afk: AfkStatus): void {
 function showUploads(status: UploadStatus): void {
   // A poll that began before the host changed the server or folder: not about what's shown.
   // Dropped before it touches the history, so it can't replace the new server's page.
-  if (status.serverUrl !== state.serverUrl || status.logFolder !== (state.logFolder?.path ?? null) || status.chosenRegion !== state.region) return;
+  if (
+    status.serverUrl !== state.serverUrl ||
+    status.logFolder !== (state.logFolder?.path ?? null) ||
+    status.chosenRegion !== state.region
+  )
+    return;
   uploadStatus = status;
   if (status.host) showHost(status.host);
   else if (status.problem?.kind === "tokenRejected") showHost(null);
@@ -471,7 +527,9 @@ function describeLobbyProblem(problem: LobbyProblem): string {
     case "noToken":
       return "Not listed: there's no host token for this server.";
     case "tokenRejected":
-      return problem.revoked ? "Not listed: this token was revoked." : "Not listed: the server doesn't know this token.";
+      return problem.revoked
+        ? "Not listed: this token was revoked."
+        : "Not listed: the server doesn't know this token.";
     case "noRegion":
       return "Not listed: you have no home region yet. Pick the region you host in under Settings → Game.";
     case "failed":
@@ -568,12 +626,15 @@ let updateLater: string | null = null;
 
 function renderUpdate(status: UpdateStatus): void {
   el("update-banner").hidden = !status.available || status.available === updateLater;
-  el("update-banner-text").textContent = status.available ? `Version ${status.available} is ready to install. You have v${state.version}.` : "";
+  el("update-banner-text").textContent = status.available
+    ? `Version ${status.available} is ready to install. You have v${state.version}.`
+    : "";
   el("update-banner").dataset.version = status.available ?? "";
   const line = el("update-state");
   if (status.error) line.textContent = `Couldn't check for updates: ${status.error}`;
   else if (status.available) line.textContent = `Version ${status.available} is available`;
-  else if (status.checkedAt) line.textContent = `Up to date (checked ${new Date(status.checkedAt).toLocaleTimeString()})`;
+  else if (status.checkedAt)
+    line.textContent = `Up to date (checked ${new Date(status.checkedAt).toLocaleTimeString()})`;
   else line.textContent = "Checking…";
 }
 
@@ -583,12 +644,17 @@ let running = 0;
 function setButtonsDisabled(disabled: boolean): void {
   // A button marked `data-off` (a tourney code before its window) stays disabled. The sidebar stays usable.
   document
-    .querySelectorAll<HTMLButtonElement | GbButton>("main button, main gb-button, #update-banner gb-button")
+    .querySelectorAll<HTMLButtonElement | GbButton>(
+      "main button, main gb-button, #update-banner gb-button",
+    )
     .forEach((b) => (b.disabled = disabled || b.dataset.off === "true"));
 }
 
 /** Runs a button's action with the buttons disabled, and shows its error next to its setting. */
-async function busy(action: () => Promise<void>, showError: (message: string) => void): Promise<void> {
+async function busy(
+  action: () => Promise<void>,
+  showError: (message: string) => void,
+): Promise<void> {
   running += 1;
   setButtonsDisabled(true);
   try {
@@ -650,18 +716,23 @@ el("token-forget").addEventListener("click", () => {
 
 el("server-form").addEventListener("submit", (e) => {
   e.preventDefault();
-  void busy(async () => {
-    setLine("server-state", "", "muted");
-    const next = await invoke<AppState>("set_server_url", { url: el<HTMLInputElement>("server-url").value });
-    // A code kept for the old server's tags is no use now.
-    uncopied = null;
-    showHost(null);
-    setStatus("");
-    await show(next);
-    // Another server's history, from its newest page: drops any page of the old one on its way.
-    await showHistoryPage(0);
-    if (state.hasToken) await checkSaved();
-  }, (m) => setLine("server-state", m, "bad"));
+  void busy(
+    async () => {
+      setLine("server-state", "", "muted");
+      const next = await invoke<AppState>("set_server_url", {
+        url: el<HTMLInputElement>("server-url").value,
+      });
+      // A code kept for the old server's tags is no use now.
+      uncopied = null;
+      showHost(null);
+      setStatus("");
+      await show(next);
+      // Another server's history, from its newest page: drops any page of the old one on its way.
+      await showHistoryPage(0);
+      if (state.hasToken) await checkSaved();
+    },
+    (m) => setLine("server-state", m, "bad"),
+  );
 });
 
 /** Counts region changes: the answer to one a later change replaced is dropped. */
@@ -698,10 +769,16 @@ async function saveAdvanced(values: Record<string, number>): Promise<void> {
 
 el("advanced-form").addEventListener("submit", (e) => {
   e.preventDefault();
-  void busy(() => saveAdvanced(advancedValues()), (m) => setLine("advanced-state", m, "bad"));
+  void busy(
+    () => saveAdvanced(advancedValues()),
+    (m) => setLine("advanced-state", m, "bad"),
+  );
 });
 el("advanced-reset").addEventListener("click", () => {
-  void busy(() => saveAdvanced({}), (m) => setLine("advanced-state", m, "bad"));
+  void busy(
+    () => saveAdvanced({}),
+    (m) => setLine("advanced-state", m, "bad"),
+  );
 });
 
 el("release-form").addEventListener("submit", (e) => {
@@ -709,12 +786,19 @@ el("release-form").addEventListener("submit", (e) => {
   void busy(
     async () => {
       setLine("release-state", "", "muted");
-      const next = await invoke<AppState>("set_release_tag", { tag: el<HTMLInputElement>("release-tag").value });
+      const next = await invoke<AppState>("set_release_tag", {
+        tag: el<HTMLInputElement>("release-tag").value,
+      });
       el<HTMLInputElement>("release-tag").value = next.releaseTag ?? "";
       // A code kept from the other release is no use now.
       uncopied = null;
       await show(next);
-      toast("Release saved", next.releaseTag ? `The ranked code is built on ${next.releaseTag}.` : "The ranked code is built on the latest ranked release.");
+      toast(
+        "Release saved",
+        next.releaseTag
+          ? `The ranked code is built on ${next.releaseTag}.`
+          : "The ranked code is built on the latest ranked release.",
+      );
     },
     (m) => setLine("release-state", m, "bad"),
   );
@@ -725,7 +809,11 @@ el("log-level").addEventListener("change", () => {
     async () => {
       setLine("debug-state", "", "muted");
       const level = el<HTMLSelectElement>("log-level").value;
-      await show(await invoke<AppState>("set_log_level", { level: level === state.defaultLogLevel ? null : level }));
+      await show(
+        await invoke<AppState>("set_log_level", {
+          level: level === state.defaultLogLevel ? null : level,
+        }),
+      );
       toast(`Logging at ${level} from now on`);
     },
     (m) => {
@@ -741,7 +829,10 @@ el("dry-run").addEventListener("change", () => {
       setLine("debug-state", "", "muted");
       const on = el<HTMLInputElement>("dry-run").checked;
       await show(await invoke<AppState>("set_dry_run", { on }));
-      toast(on ? "Dry run on" : "Dry run off", on ? "Nothing is uploaded." : "Ranked logs are uploaded again.");
+      toast(
+        on ? "Dry run on" : "Dry run off",
+        on ? "Nothing is uploaded." : "Ranked logs are uploaded again.",
+      );
     },
     (m) => {
       setLine("debug-state", m, "bad");
@@ -760,7 +851,9 @@ function watchDebugPanel(open: boolean): void {
   debugWatch = open ? watchDebug(matchViewPollSecs) : null;
 }
 
-el("debug-panel").addEventListener("toggle", () => watchDebugPanel(el<HTMLDetailsElement>("debug-panel").open));
+el("debug-panel").addEventListener("toggle", () =>
+  watchDebugPanel(el<HTMLDetailsElement>("debug-panel").open),
+);
 function saveUpdateSettings(): void {
   void busy(
     async () => {
@@ -780,7 +873,14 @@ function saveUpdateSettings(): void {
 el("update-auto").addEventListener("change", saveUpdateSettings);
 el("update-channel").addEventListener("change", saveUpdateSettings);
 
-el("log-open").addEventListener("click", () => void busy(() => invoke<void>("open_log_folder"), (m) => setLine("debug-state", m, "bad")));
+el("log-open").addEventListener(
+  "click",
+  () =>
+    void busy(
+      () => invoke<void>("open_log_folder"),
+      (m) => setLine("debug-state", m, "bad"),
+    ),
+);
 
 el("diagnostics-export").addEventListener("click", () => {
   void busy(
@@ -807,7 +907,11 @@ function showLogFolderError(message: string): void {
 el("log-folder-choose").addEventListener("click", () => {
   setLine("log-folder-state", "", "muted");
   void busy(async () => {
-    const path = await open({ directory: true, defaultPath: state.logFolder?.path, title: "Workshop log folder" });
+    const path = await open({
+      directory: true,
+      defaultPath: state.logFolder?.path,
+      title: "Workshop log folder",
+    });
     if (typeof path === "string") await saveLogFolder(path);
   }, showLogFolderError);
 });
@@ -823,13 +927,21 @@ function showScreenshotFolderError(message: string): void {
 el("screenshot-folder-choose").addEventListener("click", () => {
   setLine("screenshot-folder-state", "", "muted");
   void busy(async () => {
-    const path = await open({ directory: true, defaultPath: state.screenshotFolder?.path, title: "Screenshots folder" });
-    if (typeof path === "string") await show(await invoke<AppState>("set_screenshot_folder", { path }));
+    const path = await open({
+      directory: true,
+      defaultPath: state.screenshotFolder?.path,
+      title: "Screenshots folder",
+    });
+    if (typeof path === "string")
+      await show(await invoke<AppState>("set_screenshot_folder", { path }));
   }, showScreenshotFolderError);
 });
 el("screenshot-folder-reset").addEventListener("click", () => {
   setLine("screenshot-folder-state", "", "muted");
-  void busy(async () => show(await invoke<AppState>("set_screenshot_folder", { path: null })), showScreenshotFolderError);
+  void busy(
+    async () => show(await invoke<AppState>("set_screenshot_folder", { path: null })),
+    showScreenshotFolderError,
+  );
 });
 
 /** Counts builds, so only the latest click's code is copied. */
@@ -843,7 +955,8 @@ let uncopied: { built: RankedCode; at: number } | null = null;
 function takeUncopied(): { built: RankedCode; at: number } | null {
   const kept = uncopied;
   uncopied = null;
-  if (!kept || kept.built.serverUrl !== state.serverUrl || kept.built.chosenRegion !== state.region) return null;
+  if (!kept || kept.built.serverUrl !== state.serverUrl || kept.built.chosenRegion !== state.region)
+    return null;
   // The home region may have changed since (a new token, or an admin).
   if (kept.built.requestedRegion !== (state.region ?? homeRegion ?? null)) return null;
   return Date.now() - kept.at < kept.built.keepSecs * 1000 ? kept : null;
@@ -881,40 +994,66 @@ async function copyRankedCode(): Promise<void> {
     // A newer click, or a server change, while this one ran: its tags may be from the wrong server.
     if (build !== rankedBuild) return;
     if (built.serverUrl !== state.serverUrl) {
-      setLine("ranked-code-state", "The server changed while the code was built. Click again for this server's.", "bad");
+      setLine(
+        "ranked-code-state",
+        "The server changed while the code was built. Click again for this server's.",
+        "bad",
+      );
       return;
     }
     if (built.chosenRegion !== state.region) {
-      setLine("ranked-code-state", "The region changed while the code was built. Click again for this region's.", "bad");
+      setLine(
+        "ranked-code-state",
+        "The region changed while the code was built. Click again for this region's.",
+        "bad",
+      );
       return;
     }
   }
   await copyBuilt(built.code, () => (uncopied = { built, at: builtAt }));
   const region = built.region ? `${regionLabel(built.region)} ` : "";
-  const tiers = built.names === 1 ? "1 more with their rank" : `${built.names} more with their rank`;
-  const skipped = built.skippedNames ? ` (${built.skippedNames} left out: the Workshop can't show their names)` : "";
+  const tiers =
+    built.names === 1 ? "1 more with their rank" : `${built.names} more with their rank`;
+  const skipped = built.skippedNames
+    ? ` (${built.skippedNames} left out: the Workshop can't show their names)`
+    : "";
   setLine("ranked-code-state", "", "muted");
   setCodeButton("copied");
-  toast("Ranked code copied", `Genji Ball ${built.release}: ${region}top ${built.top} tagged with place and rating, ${tiers}, from ${new Date(built.tagsUpdatedAt).toLocaleString()}${skipped}.${built.dataCenter ? ` Puts the lobby on ${built.dataCenter}.` : ""}`);
+  toast(
+    "Ranked code copied",
+    `Genji Ball ${built.release}: ${region}top ${built.top} tagged with place and rating, ${tiers}, from ${new Date(built.tagsUpdatedAt).toLocaleString()}${skipped}.${built.dataCenter ? ` Puts the lobby on ${built.dataCenter}.` : ""}`,
+  );
 }
 
-el("ranked-code-copy").addEventListener("click", () =>
-  void busy(copyRankedCode, (m) => {
-    setLine("ranked-code-state", m, "bad");
-    // Copied with Ctrl+Shift+C from another view: the line on Home isn't in sight.
-    if (currentView() !== "home") toast("Couldn't copy the ranked code", m, "error");
-  }).then(() => {
-    // Failed, or a newer click took over: back at rest.
-    if (el("ranked-code-copy").dataset.mode === "building") setCodeButton("idle");
-  }),
+el("ranked-code-copy").addEventListener(
+  "click",
+  () =>
+    void busy(copyRankedCode, (m) => {
+      setLine("ranked-code-state", m, "bad");
+      // Copied with Ctrl+Shift+C from another view: the line on Home isn't in sight.
+      if (currentView() !== "home") toast("Couldn't copy the ranked code", m, "error");
+    }).then(() => {
+      // Failed, or a newer click took over: back at rest.
+      if (el("ranked-code-copy").dataset.mode === "building") setCodeButton("idle");
+    }),
 );
 
 function showUpdateError(message: string): void {
   el("update-state").textContent = message;
 }
 
-el("update-check").addEventListener("click", () => void busy(async () => renderUpdate(await invoke<UpdateStatus>("check_for_update")), showUpdateError));
-el("update-install").addEventListener("click", () => void busy(() => invoke("install_update"), showUpdateError));
+el("update-check").addEventListener(
+  "click",
+  () =>
+    void busy(
+      async () => renderUpdate(await invoke<UpdateStatus>("check_for_update")),
+      showUpdateError,
+    ),
+);
+el("update-install").addEventListener(
+  "click",
+  () => void busy(() => invoke("install_update"), showUpdateError),
+);
 el("update-later").addEventListener("click", () => {
   updateLater = el("update-banner").dataset.version ?? null;
   el("update-banner").hidden = true;
@@ -922,7 +1061,10 @@ el("update-later").addEventListener("click", () => {
 
 el("afk-toggle").addEventListener("change", () => {
   void busy(
-    async () => renderAfk(await invoke<AfkStatus>("set_afk", { on: el<HTMLInputElement>("afk-toggle").checked })),
+    async () =>
+      renderAfk(
+        await invoke<AfkStatus>("set_afk", { on: el<HTMLInputElement>("afk-toggle").checked }),
+      ),
     (m) => {
       // Not saved: the switch goes back to what AFK is.
       el<HTMLInputElement>("afk-toggle").checked = afkOn;
@@ -941,7 +1083,12 @@ el("lobby-on").addEventListener("change", () => {
   void busy(
     async () => {
       setLine("lobby-error", "", "bad");
-      await show(await invoke<AppState>("set_live_lobby", { on: el<HTMLInputElement>("lobby-on").checked, name: state.lobbyName ?? "" }));
+      await show(
+        await invoke<AppState>("set_live_lobby", {
+          on: el<HTMLInputElement>("lobby-on").checked,
+          name: state.lobbyName ?? "",
+        }),
+      );
     },
     (m) => {
       setLine("lobby-error", m, "bad");
@@ -954,7 +1101,8 @@ el("lobby-on").addEventListener("change", () => {
 let liveWatch: LogWatch | null = null;
 
 function watchLiveMatch(shown: boolean): void {
-  if (shown && !liveWatch) liveWatch = watchLog(el("live-match"), { kind: "live" }, matchViewPollSecs);
+  if (shown && !liveWatch)
+    liveWatch = watchLog(el("live-match"), { kind: "live" }, matchViewPollSecs);
   if (!shown && liveWatch) {
     liveWatch.stop();
     liveWatch = null;
@@ -978,8 +1126,16 @@ function homeState() {
   const entry = uploadStatus?.history.page === 0 ? uploadStatus.history.entries[0] : undefined;
   let lastUpload = null;
   if (entry) {
-    const now = entry.queued ? describeQueued(entry.queued) : entry.answer ? describeAnswer(entry.answer) : { text: "", tone: "muted" as Tone };
-    lastUpload = { file: entry.file, when: entry.at ? new Date(entry.at).toLocaleString() : "Not uploaded yet", ...now };
+    const now = entry.queued
+      ? describeQueued(entry.queued)
+      : entry.answer
+        ? describeAnswer(entry.answer)
+        : { text: "", tone: "muted" as Tone };
+    lastUpload = {
+      file: entry.file,
+      when: entry.at ? new Date(entry.at).toLocaleString() : "Not uploaded yet",
+      ...now,
+    };
   }
   const region = uploadStatus?.region ?? state.region ?? homeRegion ?? null;
   return {
@@ -994,7 +1150,9 @@ function homeState() {
     serverName: serverName(state.serverUrl),
     host: knownHost && { name: knownHost.name, untrusted: knownHost.trust === "untrusted" },
     token: tokenLine,
-    region: !region ? "None yet" : `${state.region ? regionLabel(region) : `${regionLabel(region)} (home region)`}${dataCenterNote(region)}`,
+    region: !region
+      ? "None yet"
+      : `${state.region ? regionLabel(region) : `${regionLabel(region)} (home region)`}${dataCenterNote(region)}`,
     lastUpload,
     pollSecs: state.matchViewPollSecs,
     lobbyLive: lobbyStatus?.on ? lobbyStatus.live.kind : null,
@@ -1005,7 +1163,11 @@ function homeState() {
 /** The data center a region's codes put the lobby on, for Home's region line. */
 function dataCenterNote(region: string): string {
   const chosen = state.dataCenters.find((d) => d.region === region)?.chosen;
-  return !chosen ? "" : chosen === state.bestAvailable ? ", best data center" : `, lobby on ${chosen}`;
+  return !chosen
+    ? ""
+    : chosen === state.bestAvailable
+      ? ", best data center"
+      : `, lobby on ${chosen}`;
 }
 
 /** A Home problem's button. */
@@ -1100,7 +1262,12 @@ void busy(async () => {
     busy,
     isBusy: () => running > 0,
   }));
-  setupUploads(() => ({ serverUrl: state.serverUrl, matchViewPollSecs: state.matchViewPollSecs, regionLabel, busy }));
+  setupUploads(() => ({
+    serverUrl: state.serverUrl,
+    matchViewPollSecs: state.matchViewPollSecs,
+    regionLabel,
+    busy,
+  }));
   setupOverlaySettings({ busy, show: (next) => show(next as AppState) });
   // Edit mode ended from the overlay, or with its hotkey.
   await listen("overlay-changed", () => {

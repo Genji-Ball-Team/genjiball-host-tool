@@ -8,17 +8,36 @@ function only(text: string): MatchView {
   return matches[0]!;
 }
 
-const standings = (m: MatchView) => m.players.map((p) => [p.place, p.name, p.roundWins, p.kills, p.deflects, p.longestStreak, p.left]);
+const standings = (m: MatchView) =>
+  m.players.map((p) => [
+    p.place,
+    p.name,
+    p.roundWins,
+    p.kills,
+    p.deflects,
+    p.longestStreak,
+    p.left,
+  ]);
 
 /** Each row's cell in a round as the site's grid shows it: L, the place, W for the winner, or "–". */
 const column = (m: MatchView, round: number) =>
-  m.rounds[round]!.cells.map((c) => (c === null ? "" : c.left ? "L" : c.won ? "W" : String(c.position ?? "–")));
+  m.rounds[round]!.cells.map((c) =>
+    c === null ? "" : c.left ? "L" : c.won ? "W" : String(c.position ?? "–"),
+  );
 
 describe("the example log", () => {
   const match = only(example);
 
   it("reads the match's settings", () => {
-    expect(match).toMatchObject({ matchKey: "482913507226", gameVersion: "1.3.3R", map: "Workshop Island Night", preset: "Default", addOns: [], ended: true, live: null });
+    expect(match).toMatchObject({
+      matchKey: "482913507226",
+      gameVersion: "1.3.3R",
+      map: "Workshop Island Night",
+      preset: "Default",
+      addOns: [],
+      ended: true,
+      live: null,
+    });
   });
 
   it("ranks the players as the site does: round wins, then kills, leavers last", () => {
@@ -44,7 +63,13 @@ describe("the example log", () => {
     expect(column(match, 0)).toEqual(["W", "", "4", "2", "3", "L"]);
     expect(column(match, 1)).toEqual(["3", "W", "4", "2", "5", ""]);
     expect(column(match, 2)).toEqual(["W", "5", "2", "3", "4", ""]);
-    expect(match.rounds[0]!.cells[0]).toEqual({ position: 1, won: true, left: false, kills: 2, deflects: 2 });
+    expect(match.rounds[0]!.cells[0]).toEqual({
+      position: 1,
+      won: true,
+      left: false,
+      kills: 2,
+      deflects: 2,
+    });
   });
 
   it("counts, with a review for the two players named Ghost", () => {
@@ -94,11 +119,24 @@ describe("a match being played", () => {
 
 describe("why a match won't count", () => {
   it("lists every UNRANKED reason, and no rated round", () => {
-    const text = ["GBR|1|1|1.3.3R|1", "MATCH_START|1|other|Custom|1|", "UNRANKED|1|MAP", "UNRANKED|1|PRESET", "JOIN|2|1|Zbozo|1", "UNRANKED|2|BOT", "UNRANKED|2|SOMETHING_NEW", "MATCH_END|9|TIME", ""].join("\n");
+    const text = [
+      "GBR|1|1|1.3.3R|1",
+      "MATCH_START|1|other|Custom|1|",
+      "UNRANKED|1|MAP",
+      "UNRANKED|1|PRESET",
+      "JOIN|2|1|Zbozo|1",
+      "UNRANKED|2|BOT",
+      "UNRANKED|2|SOMETHING_NEW",
+      "MATCH_END|9|TIME",
+      "",
+    ].join("\n");
     const match = only(text);
     expect(match.rejected).toEqual([
       { code: "unranked", message: "Unranked: the map isn't Workshop Island Night" },
-      { code: "unranked", message: "Unranked: the preset isn't Default (Tournament in a tourney match)" },
+      {
+        code: "unranked",
+        message: "Unranked: the preset isn't Default (Tournament in a tourney match)",
+      },
       { code: "unranked", message: "Unranked: a dummy bot is in the match" },
       { code: "unranked", message: "Unranked: SOMETHING_NEW" },
       { code: "too_few_players", message: "No rated round" },
@@ -107,7 +145,19 @@ describe("why a match won't count", () => {
   });
 
   it("marks NONE and ABORT rounds as not rated", () => {
-    const text = ["GBR|1|1|1.3.3R|1", "MATCH_START|1|workshop-island-night|Default|0|", "JOIN|1|1|A|1", "JOIN|1|2|B|", "ROUND_START|2|1|1,2", "ELIM|3|1|1||2", "ELIM|3|1|2||1", "ROUND_END|3|1||NONE", "ROUND_START|4|2|1,2", "ROUND_END|5|2||ABORT", ""].join("\n");
+    const text = [
+      "GBR|1|1|1.3.3R|1",
+      "MATCH_START|1|workshop-island-night|Default|0|",
+      "JOIN|1|1|A|1",
+      "JOIN|1|2|B|",
+      "ROUND_START|2|1|1,2",
+      "ELIM|3|1|1||2",
+      "ELIM|3|1|2||1",
+      "ROUND_END|3|1||NONE",
+      "ROUND_START|4|2|1,2",
+      "ROUND_END|5|2||ABORT",
+      "",
+    ].join("\n");
     const match = only(text);
     expect(match.rounds.map((r) => [r.result, r.rated])).toEqual([
       ["NONE", false],

@@ -16,7 +16,11 @@ export function el<T extends Element = HTMLElement>(id: string): T {
 }
 
 /** A new element with its text and class. */
-export function node<K extends keyof HTMLElementTagNameMap>(tag: K, text = "", className = ""): HTMLElementTagNameMap[K] {
+export function node<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  text = "",
+  className = "",
+): HTMLElementTagNameMap[K] {
   const found = document.createElement(tag);
   if (text) found.textContent = text;
   if (className) found.className = className;
@@ -32,7 +36,10 @@ export function setLine(id: string, text: string, tone: Tone): void {
 }
 
 /** Fills a `<select>` with these choices, in order. */
-export function fillSelect(select: HTMLSelectElement, options: { value: string; label: string }[]): void {
+export function fillSelect(
+  select: HTMLSelectElement,
+  options: { value: string; label: string }[],
+): void {
   select.replaceChildren(
     ...options.map((o) => {
       const option = document.createElement("option");

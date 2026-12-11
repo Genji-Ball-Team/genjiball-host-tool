@@ -2,12 +2,22 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { feedQuery, oneAtATime } from "../src/overlay/feed";
-import { hotkeyFrom, renderOverlaySettings, setupOverlaySettings, withChange, type OverlaySettings, type OverlayView } from "../src/overlay-settings";
+import {
+  hotkeyFrom,
+  renderOverlaySettings,
+  setupOverlaySettings,
+  withChange,
+  type OverlaySettings,
+  type OverlayView,
+} from "../src/overlay-settings";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
-const press = (code: string, mods: Partial<Record<"ctrlKey" | "altKey" | "shiftKey" | "metaKey", boolean>> = {}) => ({
+const press = (
+  code: string,
+  mods: Partial<Record<"ctrlKey" | "altKey" | "shiftKey" | "metaKey", boolean>> = {},
+) => ({
   ctrlKey: false,
   altKey: false,
   shiftKey: false,
@@ -31,11 +41,29 @@ describe("a hotkey from a key press", () => {
 
 it("saves every setting as shown, with the change made", () => {
   const view = {
-    settings: { on: true, widgets: {}, opacity: null, scale: null, onlyWithGame: null, layout: { roster: [0.1, 0.2] }, hotkeys: {}, stream: null, streamPort: null, streamWidgets: {} },
+    settings: {
+      on: true,
+      widgets: {},
+      opacity: null,
+      scale: null,
+      onlyWithGame: null,
+      layout: { roster: [0.1, 0.2] },
+      hotkeys: {},
+      stream: null,
+      streamPort: null,
+      streamWidgets: {},
+    },
     on: true,
     widgets: [
       { key: "afk", label: "AFK", group: "Host status", help: "", overlay: true, stream: false },
-      { key: "killFeed", label: "Kill feed", group: "Match", help: "", overlay: false, stream: true },
+      {
+        key: "killFeed",
+        label: "Kill feed",
+        group: "Match",
+        help: "",
+        overlay: false,
+        stream: true,
+      },
     ],
     widgetsOn: ["afk"],
     streamWidgetsOn: ["killFeed"],
@@ -64,9 +92,13 @@ it("saves every setting as shown, with the change made", () => {
 });
 
 it("asks the stream page's feed in the query the tool reads", () => {
-  expect(feedQuery({ known: { file: "Log-a.txt", size: 12 }, names: ["Kenzo", "A&B"], matchKey: "482913507226" })).toBe(
-    "file=Log-a.txt&size=12&name=Kenzo&name=A%26B&matchKey=482913507226",
-  );
+  expect(
+    feedQuery({
+      known: { file: "Log-a.txt", size: 12 },
+      names: ["Kenzo", "A&B"],
+      matchKey: "482913507226",
+    }),
+  ).toBe("file=Log-a.txt&size=12&name=Kenzo&name=A%26B&matchKey=482913507226");
   expect(feedQuery({ known: null, names: [], matchKey: null })).toBe("");
 });
 
@@ -93,7 +125,9 @@ describe("oneAtATime", () => {
 
   it("goes on reading after a read that failed", async () => {
     const ends: { resolve: () => void; reject: (err: Error) => void }[] = [];
-    const read = vi.fn(() => new Promise<void>((resolve, reject) => ends.push({ resolve, reject })));
+    const read = vi.fn(
+      () => new Promise<void>((resolve, reject) => ends.push({ resolve, reject })),
+    );
     const poll = oneAtATime(read);
     const failing = poll();
     const after = poll();
@@ -111,11 +145,25 @@ describe("oneAtATime", () => {
 describe("saving the overlay settings", () => {
   const view = (widgetsOn: string[]): OverlayView =>
     ({
-      settings: { on: true, opacity: null, scale: null, onlyWithGame: null, stream: null, streamPort: null },
+      settings: {
+        on: true,
+        opacity: null,
+        scale: null,
+        onlyWithGame: null,
+        stream: null,
+        streamPort: null,
+      },
       on: true,
       widgets: [
         { key: "afk", label: "AFK", group: "Host status", help: "", overlay: true, stream: false },
-        { key: "killFeed", label: "Kill feed", group: "Match", help: "", overlay: true, stream: true },
+        {
+          key: "killFeed",
+          label: "Kill feed",
+          group: "Match",
+          help: "",
+          overlay: true,
+          stream: true,
+        },
       ],
       widgetsOn,
       streamWidgetsOn: [],
@@ -135,7 +183,8 @@ describe("saving the overlay settings", () => {
     }) as OverlayView;
 
   it("starts a change made while a save runs from what that save saved", async () => {
-    document.body.innerHTML = /<body>([\s\S]*)<\/body>/.exec(readFileSync("index.html", "utf8"))?.[1] ?? "";
+    document.body.innerHTML =
+      /<body>([\s\S]*)<\/body>/.exec(readFileSync("index.html", "utf8"))?.[1] ?? "";
     const answers: ((next: { overlay: OverlayView }) => void)[] = [];
     invoke.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
     setupOverlaySettings({
@@ -143,7 +192,8 @@ describe("saving the overlay settings", () => {
       show: async (next) => renderOverlaySettings(next.overlay),
     });
     renderOverlaySettings(view(["afk"]));
-    const box = (n: number) => document.querySelectorAll<HTMLInputElement>("#overlay-widgets input")[n]!;
+    const box = (n: number) =>
+      document.querySelectorAll<HTMLInputElement>("#overlay-widgets input")[n]!;
 
     // AFK off, then the kill feed on before the first save's answer.
     box(0).checked = false;
@@ -151,7 +201,8 @@ describe("saving the overlay settings", () => {
     box(1).checked = true;
     box(1).dispatchEvent(new Event("change"));
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
-    const sent = (call: number) => (invoke.mock.calls[call]?.[1] as { settings: OverlaySettings }).settings.widgets;
+    const sent = (call: number) =>
+      (invoke.mock.calls[call]?.[1] as { settings: OverlaySettings }).settings.widgets;
     expect(sent(0)).toEqual({ afk: false, killFeed: false });
 
     answers.shift()?.({ overlay: view([]) });
@@ -161,10 +212,16 @@ describe("saving the overlay settings", () => {
   });
 
   it("goes on saving after a save that failed", async () => {
-    document.body.innerHTML = /<body>([\s\S]*)<\/body>/.exec(readFileSync("index.html", "utf8"))?.[1] ?? "";
+    document.body.innerHTML =
+      /<body>([\s\S]*)<\/body>/.exec(readFileSync("index.html", "utf8"))?.[1] ?? "";
     invoke.mockReset();
-    const answers: { resolve: (next: { overlay: OverlayView }) => void; reject: (err: string) => void }[] = [];
-    invoke.mockImplementation(() => new Promise((resolve, reject) => answers.push({ resolve, reject })));
+    const answers: {
+      resolve: (next: { overlay: OverlayView }) => void;
+      reject: (err: string) => void;
+    }[] = [];
+    invoke.mockImplementation(
+      () => new Promise((resolve, reject) => answers.push({ resolve, reject })),
+    );
     const errors: string[] = [];
     setupOverlaySettings({
       // Shows the error, and passes it on: the next save must run all the same.
@@ -180,7 +237,8 @@ describe("saving the overlay settings", () => {
       show: async (next) => renderOverlaySettings(next.overlay),
     });
     renderOverlaySettings(view(["afk"]));
-    const box = (n: number) => document.querySelectorAll<HTMLInputElement>("#overlay-widgets input")[n]!;
+    const box = (n: number) =>
+      document.querySelectorAll<HTMLInputElement>("#overlay-widgets input")[n]!;
 
     box(0).checked = false;
     box(0).dispatchEvent(new Event("change"));

@@ -54,7 +54,11 @@ const canEdit = () => Boolean(feed?.editing && source.saveLayout);
 const poll = oneAtATime(async () => {
   window.clearTimeout(timer);
   try {
-    const next = await source.read({ known, names: model?.names ?? [], matchKey: model?.matchKey ?? null });
+    const next = await source.read({
+      known,
+      names: model?.names ?? [],
+      matchKey: model?.matchKey ?? null,
+    });
     if (!next.log) {
       known = null;
       log = readLiveLog(null);
@@ -157,7 +161,12 @@ function toolbar(editing: boolean): void {
   bar = h(
     "div",
     "edit-bar",
-    h("p", null, "Drag to move, the corner to resize, right-click for more", keys && h("span", "soft", `. ${keys} ends it too`)),
+    h(
+      "p",
+      null,
+      "Drag to move, the corner to resize, right-click for more",
+      keys && h("span", "soft", `. ${keys} ends it too`),
+    ),
     reset,
     done,
   );
@@ -252,7 +261,14 @@ function grip(key: string): HTMLElement {
     handle.setPointerCapture(e.pointerId);
     widget.slot.classList.add("dragging");
     // Grows with the pointer's distance from the widget's corner, keeping its shape.
-    const sizeAt = (ev: PointerEvent) => clampSize(start * Math.max((box.width + ev.clientX - from.x) / box.width, (box.height + ev.clientY - from.y) / box.height));
+    const sizeAt = (ev: PointerEvent) =>
+      clampSize(
+        start *
+          Math.max(
+            (box.width + ev.clientX - from.x) / box.width,
+            (box.height + ev.clientY - from.y) / box.height,
+          ),
+      );
     const move = (ev: PointerEvent) => {
       pending = { layout: layoutNow(), sizes: { ...sizesNow(), [key]: sizeAt(ev) } };
       size(widget, key);
@@ -294,18 +310,33 @@ function openMenu(e: MouseEvent): void {
     const current = sizesNow()[key] ?? 1;
     const [min, max, step] = sizeRangeNow();
     items.push(
-      h("p", "menu-title", widgetLabels[key] ?? key, h("span", "soft", ` ${Math.round(current * 100)}%`)),
+      h(
+        "p",
+        "menu-title",
+        widgetLabels[key] ?? key,
+        h("span", "soft", ` ${Math.round(current * 100)}%`),
+      ),
       item("Bigger", () => resize(key, current + step), current >= max),
       item("Smaller", () => resize(key, current - step), current <= min),
       item("Normal size", () => resize(key, null), current === 1),
-      item("Back to its place", () => {
-        void save(Object.fromEntries(Object.entries(layoutNow()).filter(([k]) => k !== key)), sizesNow());
-      }, !layoutNow()[key]),
+      item(
+        "Back to its place",
+        () => {
+          void save(
+            Object.fromEntries(Object.entries(layoutNow()).filter(([k]) => k !== key)),
+            sizesNow(),
+          );
+        },
+        !layoutNow()[key],
+      ),
       h("hr", null),
       item("Hide this widget", () => void source.hideWidget?.(key).then(poll)),
     );
   } else {
-    items.push(item("Put every widget back", () => void save({}, {})), item("Done", () => void finish()));
+    items.push(
+      item("Put every widget back", () => void save({}, {})),
+      item("Done", () => void finish()),
+    );
   }
   const menu = h("div", "menu", ...items);
   menu.id = "menu";

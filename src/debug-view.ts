@@ -38,7 +38,11 @@ interface Attempt {
 }
 
 /** Mirrors `Outcome` in src-tauri/src/debug.rs. */
-type Outcome = { kind: "dryRun" } | { kind: "tooLarge" } | { kind: "answered"; answer: { status: number; body: string } } | { kind: "unanswered"; message: string };
+type Outcome =
+  | { kind: "dryRun" }
+  | { kind: "tooLarge" }
+  | { kind: "answered"; answer: { status: number; body: string } }
+  | { kind: "unanswered"; message: string };
 
 /**
  * A log line split for the panel: `[00:01:02] ROUND_START|2.38|1|...` gives its time, event and
@@ -49,7 +53,9 @@ export function eventParts(line: string): { time: string; event: string | null; 
   const time = prefixed?.[1] ?? "";
   const rest = (prefixed?.[2] ?? line).trimEnd();
   const [first = "", ...fields] = rest.split("|");
-  return /^[A-Z][A-Z_]*$/.test(first) ? { time, event: first, fields } : { time, event: null, fields: [rest] };
+  return /^[A-Z][A-Z_]*$/.test(first)
+    ? { time, event: first, fields }
+    : { time, event: null, fields: [rest] };
 }
 
 export function describeOutcome(outcome: Outcome): { text: string; tone: Tone } {
@@ -60,7 +66,10 @@ export function describeOutcome(outcome: Outcome): { text: string; tone: Tone } 
       return { text: "Not sent: over the server's size limit", tone: "bad" };
     case "answered": {
       const { status } = outcome.answer;
-      return { text: `The server answered ${status}`, tone: status >= 200 && status < 300 ? "good" : "bad" };
+      return {
+        text: `The server answered ${status}`,
+        tone: status >= 200 && status < 300 ? "good" : "bad",
+      };
     }
     case "unanswered":
       return { text: `No answer: ${outcome.message}`, tone: "bad" };
@@ -95,13 +104,21 @@ const attemptKey = (attempt: Attempt) => `${attempt.at}|${attempt.serverUrl}|${a
 function attemptItem(attempt: Attempt, pollSecs: () => number): HTMLLIElement {
   const item = node("li");
   const kb = (attempt.bytes / 1024).toFixed(1);
-  item.append(node("span", attempt.file, "path"), node("span", `${new Date(attempt.at).toLocaleTimeString()} · ${kb} KB`, "muted"));
+  item.append(
+    node("span", attempt.file, "path"),
+    node("span", `${new Date(attempt.at).toLocaleTimeString()} · ${kb} KB`, "muted"),
+  );
   const outcome = describeOutcome(attempt.outcome);
   item.append(node("span", outcome.text, outcome.tone));
-  if (attempt.matchKeys.length) item.append(node("span", `Match keys: ${attempt.matchKeys.join(", ")}`, "soft"));
-  const sent = [`POST ${attempt.serverUrl}/api/upload`, ...attempt.headers.map(([name, value]) => `${name}: ${value}`)];
+  if (attempt.matchKeys.length)
+    item.append(node("span", `Match keys: ${attempt.matchKeys.join(", ")}`, "soft"));
+  const sent = [
+    `POST ${attempt.serverUrl}/api/upload`,
+    ...attempt.headers.map(([name, value]) => `${name}: ${value}`),
+  ];
   item.append(node("pre", sent.join("\n"), "raw"));
-  if (attempt.outcome.kind === "answered" && attempt.outcome.answer.body) item.append(node("pre", prettyBody(attempt.outcome.answer.body), "raw"));
+  if (attempt.outcome.kind === "answered" && attempt.outcome.answer.body)
+    item.append(node("pre", prettyBody(attempt.outcome.answer.body), "raw"));
 
   const key = attemptKey(attempt);
   const shown = shownMatches.get(key);
@@ -114,7 +131,10 @@ function attemptItem(attempt: Attempt, pollSecs: () => number): HTMLLIElement {
       shownMatches.delete(key);
     } else {
       const box = node("div");
-      shownMatches.set(key, { box, watch: watchLog(box, { kind: "file", file: attempt.file }, pollSecs) });
+      shownMatches.set(key, {
+        box,
+        watch: watchLog(box, { kind: "file", file: attempt.file }, pollSecs),
+      });
     }
     const next = attemptItem(attempt, pollSecs);
     item.replaceWith(next);
@@ -137,7 +157,9 @@ function eventItem(line: string): HTMLLIElement {
 }
 
 function render(info: DebugInfo, pollSecs: () => number): void {
-  el("debug-queue").replaceChildren(...info.queue.map((q) => node("li", `${q.file}: ${describeQueued(q)}`)));
+  el("debug-queue").replaceChildren(
+    ...info.queue.map((q) => node("li", `${q.file}: ${describeQueued(q)}`)),
+  );
   el("debug-queue-empty").hidden = info.queue.length > 0;
 
   // A match view stops reading once its upload is off the list.

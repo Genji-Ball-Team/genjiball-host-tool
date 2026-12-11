@@ -36,7 +36,14 @@ interface Range {
 export interface OverlayView {
   settings: OverlaySettings;
   on: boolean;
-  widgets: { key: string; label: string; group: string; help: string; overlay: boolean; stream: boolean }[];
+  widgets: {
+    key: string;
+    label: string;
+    group: string;
+    help: string;
+    overlay: boolean;
+    stream: boolean;
+  }[];
   widgetsOn: string[];
   streamWidgetsOn: string[];
   opacity: number;
@@ -70,16 +77,27 @@ let saving: Promise<void> = Promise.resolve();
  * The keys a key press makes, as the hotkey settings take them (`Ctrl+Alt+O`): `null` while only
  * modifiers are down. Letters and digits by their key on the keyboard, whatever its layout.
  */
-export function hotkeyFrom(e: Pick<KeyboardEvent, "ctrlKey" | "altKey" | "shiftKey" | "metaKey" | "code">): string | null {
+export function hotkeyFrom(
+  e: Pick<KeyboardEvent, "ctrlKey" | "altKey" | "shiftKey" | "metaKey" | "code">,
+): string | null {
   if (/^(Control|Alt|Shift|Meta|OS)(Left|Right)?$/.test(e.code)) return null;
   const key = e.code.replace(/^Key(?=[A-Z]$)/, "").replace(/^Digit(?=\d$)/, "");
-  const mods = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Super"].filter(Boolean);
+  const mods = [
+    e.ctrlKey && "Ctrl",
+    e.altKey && "Alt",
+    e.shiftKey && "Shift",
+    e.metaKey && "Super",
+  ].filter(Boolean);
   return [...mods, key].join("+");
 }
 
 /** The settings to save: the view's, with `change` made. */
-export function withChange(current: OverlayView, change: Partial<OverlaySettings>): OverlaySettings {
-  const all = (on: string[]) => Object.fromEntries(current.widgets.map((w) => [w.key, on.includes(w.key)]));
+export function withChange(
+  current: OverlayView,
+  change: Partial<OverlaySettings>,
+): OverlaySettings {
+  const all = (on: string[]) =>
+    Object.fromEntries(current.widgets.map((w) => [w.key, on.includes(w.key)]));
   return {
     ...current.settings,
     on: current.on,
@@ -106,7 +124,10 @@ function setState(text: string, tone: "good" | "bad"): void {
  * Saves a change, made to the settings as last saved: switches and sliders stay usable while a
  * save runs, so a change made meanwhile waits for it rather than overwriting it.
  */
-function save(change: (current: OverlayView) => Partial<OverlaySettings>, done?: string): Promise<void> {
+function save(
+  change: (current: OverlayView) => Partial<OverlaySettings>,
+  done?: string,
+): Promise<void> {
   const saved = saving.then(() =>
     context.busy(
       async () => {
@@ -147,7 +168,12 @@ function widgetGroups(container: HTMLElement, on: string[], stream: boolean): vo
       input.addEventListener("change", () => {
         const checked = input.checked;
         void save((current) => {
-          const map = Object.fromEntries(current.widgets.map((w) => [w.key, (stream ? current.streamWidgetsOn : current.widgetsOn).includes(w.key)]));
+          const map = Object.fromEntries(
+            current.widgets.map((w) => [
+              w.key,
+              (stream ? current.streamWidgetsOn : current.widgetsOn).includes(w.key),
+            ]),
+          );
           map[widget.key] = checked;
           return stream ? { streamWidgets: map } : { widgets: map };
         });
@@ -161,7 +187,9 @@ function widgetGroups(container: HTMLElement, on: string[], stream: boolean): vo
 
 /** Every hotkey as saved, with `action`'s set to `keys` (empty: none). */
 function hotkeysWith(current: OverlayView, action: string, keys: string): Record<string, string> {
-  return Object.fromEntries(current.hotkeys.map((h) => [h.action, h.action === action ? keys : (h.keys ?? "")]));
+  return Object.fromEntries(
+    current.hotkeys.map((h) => [h.action, h.action === action ? keys : (h.keys ?? "")]),
+  );
 }
 
 function hotkeyInputs(): void {
@@ -186,7 +214,10 @@ function hotkeyInputs(): void {
       const keys = e.key === "Backspace" || e.key === "Delete" ? "" : hotkeyFrom(e);
       if (keys === null) return;
       input.value = keys;
-      void save((current) => ({ hotkeys: hotkeysWith(current, hotkey.action, keys) }), keys ? `${hotkey.label}: ${keys}` : `${hotkey.label}: none`);
+      void save(
+        (current) => ({ hotkeys: hotkeysWith(current, hotkey.action, keys) }),
+        keys ? `${hotkey.label}: ${keys}` : `${hotkey.label}: none`,
+      );
     });
     const reset = gbButton("Default");
     reset.setAttribute("aria-label", `${hotkey.label}: back to ${hotkey.default}`);
@@ -249,14 +280,24 @@ export function setupOverlaySettings(ctx: Context): void {
     void save(() => ({ on }), on ? "Overlay on" : "Overlay off");
   });
   el("overlay-edit").addEventListener("click", () => {
-    void context.busy(async () => context.show(await invoke<{ overlay: OverlayView }>("set_overlay_editing", { on: !view?.editing })), (m) => setState(m, "bad"));
+    void context.busy(
+      async () =>
+        context.show(
+          await invoke<{ overlay: OverlayView }>("set_overlay_editing", { on: !view?.editing }),
+        ),
+      (m) => setState(m, "bad"),
+    );
   });
   el("overlay-reset").addEventListener("click", () => {
     void context.busy(
       async () => {
         setState("", "good");
         await invoke("set_overlay_layout", { layout: {}, sizes: {} });
-        await context.show(await invoke<{ overlay: OverlayView }>("set_overlay_editing", { on: view?.editing ?? false }));
+        await context.show(
+          await invoke<{ overlay: OverlayView }>("set_overlay_editing", {
+            on: view?.editing ?? false,
+          }),
+        );
         toast("Widgets back in their places and sizes");
       },
       (m) => setState(m, "bad"),

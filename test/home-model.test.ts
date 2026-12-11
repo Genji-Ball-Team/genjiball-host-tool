@@ -16,11 +16,28 @@ const labels = (input: HomeInput) => problems(input).map((p) => p.fix?.label);
 
 describe("Home's headline", () => {
   it("says uploads go on, wait or are paused", () => {
-    expect(headline(fine, "genjiball.us")).toEqual({ text: "Uploading to genjiball.us", detail: "Watching for ranked matches.", tone: "good" });
-    expect(headline({ ...fine, upload: { problem: null, waiting: 2, retrying: null } }, "genjiball.us").detail).toBe("2 ranked logs to upload.");
-    expect(headline({ ...fine, upload: { problem: null, waiting: 0, retrying: "Log.txt" } }, "genjiball.us").tone).toBe("warn");
+    expect(headline(fine, "genjiball.us")).toEqual({
+      text: "Uploading to genjiball.us",
+      detail: "Watching for ranked matches.",
+      tone: "good",
+    });
+    expect(
+      headline({ ...fine, upload: { problem: null, waiting: 2, retrying: null } }, "genjiball.us")
+        .detail,
+    ).toBe("2 ranked logs to upload.");
+    expect(
+      headline(
+        { ...fine, upload: { problem: null, waiting: 0, retrying: "Log.txt" } },
+        "genjiball.us",
+      ).tone,
+    ).toBe("warn");
     expect(headline({ ...fine, dryRun: true }, "genjiball.us").tone).toBe("warn");
-    expect(headline({ ...fine, upload: { problem: { kind: "noFolder" }, waiting: 0, retrying: null } }, "genjiball.us")).toMatchObject({ text: "Uploads are paused", tone: "bad" });
+    expect(
+      headline(
+        { ...fine, upload: { problem: { kind: "noFolder" }, waiting: 0, retrying: null } },
+        "genjiball.us",
+      ),
+    ).toMatchObject({ text: "Uploads are paused", tone: "bad" });
   });
 });
 
@@ -30,27 +47,61 @@ describe("Home's problems", () => {
   });
 
   it("sends a bad token to the Account pane", () => {
-    const rejected = problems({ ...fine, upload: { problem: { kind: "tokenRejected", revoked: true }, waiting: 0, retrying: null } });
-    expect(rejected).toEqual([{ text: "Your host token was revoked. Ask an admin for a new one.", fix: { kind: "changeToken", label: "Change token" } }]);
-    expect(problems({ ...fine, tokenCheck: "unknown" })[0]?.text).toBe("The server doesn't know your host token.");
-    expect(labels({ ...fine, tokenCheck: "unreachable", unreachable: "offline" })).toEqual(["Check again"]);
+    const rejected = problems({
+      ...fine,
+      upload: { problem: { kind: "tokenRejected", revoked: true }, waiting: 0, retrying: null },
+    });
+    expect(rejected).toEqual([
+      {
+        text: "Your host token was revoked. Ask an admin for a new one.",
+        fix: { kind: "changeToken", label: "Change token" },
+      },
+    ]);
+    expect(problems({ ...fine, tokenCheck: "unknown" })[0]?.text).toBe(
+      "The server doesn't know your host token.",
+    );
+    expect(labels({ ...fine, tokenCheck: "unreachable", unreachable: "offline" })).toEqual([
+      "Check again",
+    ]);
   });
 
   it("sends a missing log folder and a missing region to the Game pane", () => {
-    expect(problems({ ...fine, logFolder: { exists: false } })[0]?.fix).toEqual({ kind: "pane", pane: "game", label: "Choose folder" });
-    expect(problems({ ...fine, upload: { problem: { kind: "noRegion" }, waiting: 0, retrying: null } })[0]?.fix).toMatchObject({ pane: "game" });
+    expect(problems({ ...fine, logFolder: { exists: false } })[0]?.fix).toEqual({
+      kind: "pane",
+      pane: "game",
+      label: "Choose folder",
+    });
+    expect(
+      problems({
+        ...fine,
+        upload: { problem: { kind: "noRegion" }, waiting: 0, retrying: null },
+      })[0]?.fix,
+    ).toMatchObject({ pane: "game" });
   });
 
   it("turns the dry run off, and points at failed uploads and due screenshots", () => {
-    expect(labels({ ...fine, dryRun: true, upload: { problem: null, waiting: 0, retrying: "Log.txt: offline" }, screenshotsDue: 2 })).toEqual(["Turn it off", "Uploads", "Tourneys"]);
-    expect(problems({ ...fine, screenshotsDue: 2 })[0]?.text).toBe("2 tourney lobbies need your verify screenshot.");
+    expect(
+      labels({
+        ...fine,
+        dryRun: true,
+        upload: { problem: null, waiting: 0, retrying: "Log.txt: offline" },
+        screenshotsDue: 2,
+      }),
+    ).toEqual(["Turn it off", "Uploads", "Tourneys"]);
+    expect(problems({ ...fine, screenshotsDue: 2 })[0]?.text).toBe(
+      "2 tourney lobbies need your verify screenshot.",
+    );
   });
 });
 
 describe("Home without a log", () => {
   it("waits, rather than looking healthy, and points at the folder setting", () => {
     const empty = { ...fine, noLog: true };
-    expect(headline(empty, "genjiball.us")).toEqual({ text: "Waiting for a Workshop log", detail: "", tone: "neutral" });
+    expect(headline(empty, "genjiball.us")).toEqual({
+      text: "Waiting for a Workshop log",
+      detail: "",
+      tone: "neutral",
+    });
     expect(problems(empty)).toEqual([
       {
         text: "No log in this folder yet. Turn on Workshop Inspector Log File in Overwatch's settings, or check the folder.",
@@ -59,7 +110,12 @@ describe("Home without a log", () => {
       },
     ]);
     // Paused uploads still say so first.
-    expect(headline({ ...empty, upload: { problem: { kind: "noRegion" }, waiting: 0, retrying: null } }, "genjiball.us").tone).toBe("bad");
+    expect(
+      headline(
+        { ...empty, upload: { problem: { kind: "noRegion" }, waiting: 0, retrying: null } },
+        "genjiball.us",
+      ).tone,
+    ).toBe("bad");
   });
 });
 

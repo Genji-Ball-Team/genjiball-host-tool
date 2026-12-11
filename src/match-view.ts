@@ -1,6 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { errorText, node } from "./dom";
-import { readLog, type LogView, type MatchView, type PlayerView, type Reason, type RoundView } from "./match-model";
+import {
+  readLog,
+  type LogView,
+  type MatchView,
+  type PlayerView,
+  type Reason,
+  type RoundView,
+} from "./match-model";
 import { gbChip } from "./ui";
 
 /**
@@ -42,7 +49,9 @@ export function watchLog(box: HTMLElement, source: LogSource, pollSecs: () => nu
   if (!box.childElementCount) box.replaceChildren(node("p", "Reading the log…", "muted"));
 
   const read = (): Promise<LogText | null> =>
-    source.kind === "live" ? invoke<LogText | null>("read_live_log", { known }) : invoke<LogText>("read_match_log", { file: source.file, known });
+    source.kind === "live"
+      ? invoke<LogText | null>("read_live_log", { known })
+      : invoke<LogText>("read_match_log", { file: source.file, known });
 
   const tick = async () => {
     if (document.visibilityState === "visible") {
@@ -51,10 +60,18 @@ export function watchLog(box: HTMLElement, source: LogSource, pollSecs: () => nu
         if (stopped) return;
         if (!log) {
           known = null;
-          box.replaceChildren(node("p", "No Workshop log yet. One starts when a lobby with ranked logging on starts.", "muted"));
+          box.replaceChildren(
+            node(
+              "p",
+              "No Workshop log yet. One starts when a lobby with ranked logging on starts.",
+              "muted",
+            ),
+          );
         } else if (log.text !== null) {
           known = { file: log.file, size: log.size };
-          box.replaceChildren(...renderLog(readLog(log.text), source.kind === "live" ? log.file : null));
+          box.replaceChildren(
+            ...renderLog(readLog(log.text), source.kind === "live" ? log.file : null),
+          );
         }
       } catch (err) {
         if (stopped) return;
@@ -75,12 +92,29 @@ export function watchLog(box: HTMLElement, source: LogSource, pollSecs: () => nu
 
 /** A log's matches. `liveFile` names the live log; only its last match can be in progress. */
 export function renderLog(log: LogView, liveFile: string | null): Node[] {
-  if (log.legacy) return [node("p", "A log from an older game version (no ranked logging): it's never ranked.", "muted")];
+  if (log.legacy)
+    return [
+      node(
+        "p",
+        "A log from an older game version (no ranked logging): it's never ranked.",
+        "muted",
+      ),
+    ];
   if (!log.matches.length) {
-    return [node("p", liveFile ? `No ranked match in the newest log (${liveFile}) yet.` : "No ranked match in this log: ranked logging was off.", "muted")];
+    return [
+      node(
+        "p",
+        liveFile
+          ? `No ranked match in the newest log (${liveFile}) yet.`
+          : "No ranked match in this log: ranked logging was off.",
+        "muted",
+      ),
+    ];
   }
   const last = log.matches.length - 1;
-  return log.matches.map((match, i) => renderMatch(match, liveFile !== null && i === last && !match.ended));
+  return log.matches.map((match, i) =>
+    renderMatch(match, liveFile !== null && i === last && !match.ended),
+  );
 }
 
 function renderMatch(m: MatchView, live: boolean): HTMLElement {
@@ -89,13 +123,26 @@ function renderMatch(m: MatchView, live: boolean): HTMLElement {
   const headline = node("div", "", "headline");
   headline.append(node("h3", `Match ${m.matchKey || "without a key"}`));
   if (live) headline.append(chip("Live", "live"));
-  else if (!m.ended) headline.append(chip("Unfinished", "plain", "The log ends before the match did"));
+  else if (!m.ended)
+    headline.append(chip("Unfinished", "plain", "The log ends before the match did"));
   if (m.rejected.some((r) => !soFar(m, r))) headline.append(chip("Won't count", "bad"));
-  else if (m.review.length) headline.append(chip("Review", "plain", "An admin checks it before it counts"));
+  else if (m.review.length)
+    headline.append(chip("Review", "plain", "An admin checks it before it counts"));
   section.append(headline);
 
-  const facts = [m.map, m.preset && `${m.preset} preset`, m.addOns.length ? `Add-ons: ${m.addOns.join(", ")}` : null, m.gameVersion && `Game version ${m.gameVersion}`, count(m.players.length, "player")];
-  section.append(list("facts", facts.filter((f): f is string => !!f).map((f) => node("li", f))));
+  const facts = [
+    m.map,
+    m.preset && `${m.preset} preset`,
+    m.addOns.length ? `Add-ons: ${m.addOns.join(", ")}` : null,
+    m.gameVersion && `Game version ${m.gameVersion}`,
+    count(m.players.length, "player"),
+  ];
+  section.append(
+    list(
+      "facts",
+      facts.filter((f): f is string => !!f).map((f) => node("li", f)),
+    ),
+  );
   section.append(outlook(m));
 
   if (m.live) section.append(liveRound(m.live));
@@ -104,7 +151,9 @@ function renderMatch(m: MatchView, live: boolean): HTMLElement {
     section.append(node("h4", "Rounds"), grid(m));
   }
   const notes = [
-    m.rounds.length ? "Each numbered column is a round: where the player finished, L if they left. A crossed-out round isn't rated." : "No finished round yet.",
+    m.rounds.length
+      ? "Each numbered column is a round: where the player finished, L if they left. A crossed-out round isn't rated."
+      : "No finished round yet.",
     ...m.rounds.map(roundNote).filter((n): n is string => !!n),
   ];
   const note = node("p", "", "note");
@@ -123,10 +172,21 @@ function soFar(m: MatchView, reason: Reason): boolean {
 function outlook(m: MatchView): HTMLElement {
   const items: HTMLElement[] = [];
   for (const reason of m.rejected) {
-    items.push(soFar(m, reason) ? node("li", `So far: ${reason.message}. It counts once rounds are rated.`, "muted") : node("li", `Won't count: ${reason.message}.`, "bad"));
+    items.push(
+      soFar(m, reason)
+        ? node("li", `So far: ${reason.message}. It counts once rounds are rated.`, "muted")
+        : node("li", `Won't count: ${reason.message}.`, "bad"),
+    );
   }
   for (const reason of m.review) items.push(node("li", `${reason.message}.`, "warn"));
-  if (!items.length) items.push(node("li", m.ended ? "Counts for the ratings once it's uploaded." : "Counts for the ratings so far.", "good"));
+  if (!items.length)
+    items.push(
+      node(
+        "li",
+        m.ended ? "Counts for the ratings once it's uploaded." : "Counts for the ratings so far.",
+        "good",
+      ),
+    );
   return list("outlook", items);
 }
 
@@ -155,18 +215,40 @@ function summary(m: MatchView, live: boolean): HTMLElement[] {
     const podium = node("p", "", "podium");
     const label = live || !m.ended ? "Leading" : top.length > 1 ? "Shared win" : "Winner";
     const inner = node("span");
-    inner.append(node("small", label), node("b", top.map((p) => p.name).join(" & ")), node("small", `${count(top[0]!.roundWins, "round")} won, ${count(top[0]!.kills, "kill")}`));
+    inner.append(
+      node("small", label),
+      node("b", top.map((p) => p.name).join(" & ")),
+      node("small", `${count(top[0]!.roundWins, "round")} won, ${count(top[0]!.kills, "kill")}`),
+    );
     podium.append(inner);
     parts.push(podium);
   }
   const head = row("th", ["#", "Player", "Won", "Kills", "Deflects", "Streak"], ["place", "name"]);
-  const titles = ["", "", "Rounds won, rated or not", "Players they eliminated, not counting themselves", "Balls they deflected", "Most rounds won in a row"];
+  const titles = [
+    "",
+    "",
+    "Rounds won, rated or not",
+    "Players they eliminated, not counting themselves",
+    "Balls they deflected",
+    "Most rounds won in a row",
+  ];
   head.querySelectorAll("th").forEach((th, i) => {
     th.scope = "col";
     if (titles[i]) th.title = titles[i]!;
   });
   const body = m.players.map((p) => {
-    const tr = row("td", [String(p.place), "", String(p.roundWins), String(p.kills), String(p.deflects), String(p.longestStreak)], ["place num", "name"]);
+    const tr = row(
+      "td",
+      [
+        String(p.place),
+        "",
+        String(p.roundWins),
+        String(p.kills),
+        String(p.deflects),
+        String(p.longestStreak),
+      ],
+      ["place num", "name"],
+    );
     tr.querySelector(".name")!.append(playerName(p));
     if (p.place === 1 && top.length) tr.className = "first";
     return tr;
@@ -208,7 +290,9 @@ function cell(r: RoundView, row: number): HTMLElement {
   const td = node("td");
   td.className = r.rated ? "r" : "r unrated";
   if (!c) return td;
-  const stats = [c.kills && count(c.kills, "kill"), c.deflects && count(c.deflects, "deflect")].filter(Boolean).join(", ");
+  const stats = [c.kills && count(c.kills, "kill"), c.deflects && count(c.deflects, "deflect")]
+    .filter(Boolean)
+    .join(", ");
   if (c.left) {
     td.classList.add("left");
     td.textContent = "L";
@@ -236,7 +320,12 @@ function roundNote(r: RoundView): string {
 function problems(m: MatchView): HTMLElement {
   const details = node("details", "", "problems");
   details.append(node("summary", `${count(m.problems.length, "line")} the server will skip`));
-  details.append(list("", m.problems.map((p) => node("li", `Line ${p.line}: ${p.message}`))));
+  details.append(
+    list(
+      "",
+      m.problems.map((p) => node("li", `Line ${p.line}: ${p.message}`)),
+    ),
+  );
   return details;
 }
 
@@ -257,7 +346,11 @@ function row(cellTag: "th" | "td", cells: string[], classes: string[]): HTMLTabl
   return tr;
 }
 
-function table(className: string, head: HTMLTableRowElement, body: HTMLTableRowElement[]): HTMLTableElement {
+function table(
+  className: string,
+  head: HTMLTableRowElement,
+  body: HTMLTableRowElement[],
+): HTMLTableElement {
   const found = node("table", "", className);
   const thead = node("thead");
   thead.append(head);

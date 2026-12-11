@@ -49,7 +49,12 @@ let currentPane: Pane | null = null;
 const listeners: ((view: View) => void)[] = [];
 
 /** Shows `shown`'s panel only, and marks its button. */
-function mark<T extends string>(names: readonly T[], shown: T, panel: (name: T) => string, nav: (name: T) => string): void {
+function mark<T extends string>(
+  names: readonly T[],
+  shown: T,
+  panel: (name: T) => string,
+  nav: (name: T) => string,
+): void {
   for (const name of names) {
     el(panel(name)).hidden = name !== shown;
     if (name === shown) el(nav(name)).setAttribute("aria-current", "page");
@@ -79,7 +84,12 @@ function moveMarker(target: HTMLElement): void {
 export function showView(view: View): void {
   if (view === current) return;
   current = view;
-  mark(VIEWS, view, (v) => `view-${v}`, (v) => `nav-${v}`);
+  mark(
+    VIEWS,
+    view,
+    (v) => `view-${v}`,
+    (v) => `nav-${v}`,
+  );
   moveMarker(el(`nav-${view}`));
   store(VIEW_KEY, view);
   for (const listener of listeners) listener(view);

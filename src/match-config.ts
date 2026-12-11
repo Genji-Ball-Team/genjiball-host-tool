@@ -20,7 +20,9 @@ export const minMatchPlayers = 2;
 export const minRatedRoundPlayers = 2;
 
 /** Map names as the site shows them (genjiball-ranked `public/site.js` `mapNames`). */
-export const mapNames: Readonly<Record<string, string>> = { "workshop-island-night": "Workshop Island Night" };
+export const mapNames: Readonly<Record<string, string>> = {
+  "workshop-island-night": "Workshop Island Night",
+};
 
 /** `UNRANKED` reasons in words (GenjiBall-CE `docs/ranked-log.md`, "Unranked matches"). */
 export const unrankedReasons: Readonly<Record<string, string>> = {

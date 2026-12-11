@@ -44,13 +44,14 @@ npm run dev     # run the app with hot reload
 npm run build   # build the installer
 ```
 
-| Command               | Use                                                                                                                                     |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run dev`         | Run the app with hot reload                                                                                                             |
-| `npm run check`       | Typecheck, lint, the frontend's tests, the parser check (needs the network), `cargo fmt --check`, clippy and `cargo test`. What CI runs |
-| `npm run sync:parser` | Copy the server's log parser into `src/parser/` (see AGENTS.md)                                                                         |
-| `npm run build`       | Build the Windows installer into `src-tauri/target/release/bundle/nsis/`                                                                |
-| `npm run icons`       | Regenerate the app icons from `app-icon.svg`                                                                                            |
+| Command               | Use                                                                                                                                                                    |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`         | Run the app with hot reload                                                                                                                                            |
+| `npm run check`       | Typecheck, lint (Prettier, Oxlint, file sizes), the frontend's tests, the parser check (needs the network), `cargo fmt --check`, clippy and `cargo test`. What CI runs |
+| `npm run format`      | Format with Prettier                                                                                                                                                   |
+| `npm run sync:parser` | Copy the server's log parser into `src/parser/` (see AGENTS.md)                                                                                                        |
+| `npm run build`       | Build the Windows installer into `src-tauri/target/release/bundle/nsis/`                                                                                               |
+| `npm run icons`       | Regenerate the app icons from `app-icon.svg`                                                                                                                           |
 
 CI builds the installer for every push and PR; download it from the run's "installer" artifact.
 

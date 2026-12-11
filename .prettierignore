@@ -1,2 +1,5 @@
 # genjiball-ranked's parser, copied unchanged: `npm run check:parser` fails when it differs.
 src/parser/
+# Cargo's and Tauri's output. Prettier only reads the root .gitignore, not src-tauri/.gitignore.
+src-tauri/target/
+src-tauri/gen/

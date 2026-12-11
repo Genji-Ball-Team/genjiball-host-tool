@@ -4,16 +4,19 @@ The desktop app ranked hosts run next to Overwatch: it watches the Workshop log 
 
 ## Commands
 
-| Command               | Use                                                                                                                                                                                                    |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `npm ci`              | Install                                                                                                                                                                                                |
-| `npm run dev`         | Run the app with hot reload                                                                                                                                                                            |
-| `npm run check`       | Typecheck, lint, the frontend's tests (Vitest, `test/`), the parser check, `cargo fmt --check`, clippy (warnings are errors) and `cargo test`. What CI runs. **It must pass before a change is done.** |
-| `npm run sync:parser` | Copy the ranked server's parser into `src/parser/` from genjiball-ranked `main` (see "Match view / parser")                                                                                            |
-| `npm run build`       | Build the installer (`src-tauri/target/release/bundle/nsis/`)                                                                                                                                          |
-| `npm run icons`       | Regenerate `src-tauri/icons/` from `app-icon.svg`                                                                                                                                                      |
+| Command               | Use                                                                                                                                                                                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm ci`              | Install                                                                                                                                                                                                                                                       |
+| `npm run dev`         | Run the app with hot reload                                                                                                                                                                                                                                   |
+| `npm run check`       | Typecheck (TypeScript 7), lint (Prettier, Oxlint, the file-size check), the frontend's tests (Vitest, `test/`), the parser check, `cargo fmt --check`, clippy (warnings are errors) and `cargo test`. What CI runs. **It must pass before a change is done.** |
+| `npm run format`      | Format with Prettier                                                                                                                                                                                                                                          |
+| `npm run sync:parser` | Copy the ranked server's parser into `src/parser/` from genjiball-ranked `main` (see "Match view / parser")                                                                                                                                                   |
+| `npm run build`       | Build the installer (`src-tauri/target/release/bundle/nsis/`)                                                                                                                                                                                                 |
+| `npm run icons`       | Regenerate `src-tauri/icons/` from `app-icon.svg`                                                                                                                                                                                                             |
 
 You need Node.js 22+ and Rust stable (MSVC toolchain on Windows). CI runs `npm run check` and builds the installer on Windows for every push and PR (`.github/workflows/build.yml`).
+
+The style is the team's ([STYLE.md](https://github.com/Genji-Ball-Team/.github/blob/main/STYLE.md)), from `@genji-ball-team/style`: Prettier (`package.json` `prettier`), Oxlint (`oxlint.config.ts`, named `.ts` because Oxlint only finds that name by itself) and `gb-size`. `npm ci` installs its pre-commit hook (`gb-hooks install`), an early warning only. Files already over the size limit are listed in `.size-exceptions`, each with its split issue; the list only shrinks. `src/parser/` is left out of Prettier and Oxlint, since it's a copy. The shared clippy settings (`rust/clippy.toml`) aren't adopted yet: they'd fail on the `.lock().unwrap()`s outside tests.
 
 ## Where code goes
 

@@ -476,6 +476,17 @@ impl Tracker {
         }
     }
 
+    /// Uploads go to another server now: what failed or was refused on the last one says nothing
+    /// of this one, so every file's backoff and error, and the files to send again, are dropped.
+    pub fn forget_retries(&mut self) {
+        self.resend.clear();
+        for t in self.files.values_mut() {
+            t.failures = 0;
+            t.retry_at = None;
+            t.error = None;
+        }
+    }
+
     /// The ranked files not uploaded as they are now, as of the last poll and the uploads since.
     pub fn queue(&self) -> Vec<Queued> {
         let mut queue: Vec<Queued> = self
@@ -1170,6 +1181,44 @@ mod tests {
         // Recorded again (refused or not): left alone from then on.
         tracker.sent(NAME);
         assert_eq!(poll(&mut tracker), Poll::default());
+    }
+
+    #[test]
+    fn forget_retries_drops_every_backoff() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut tracker = Tracker::default();
+        let now = Instant::now();
+        write(dir.path(), NAME, EXAMPLE, Duration::ZERO);
+        let poll = |tracker: &mut Tracker| {
+            tracker
+                .poll(dir.path(), now, SystemTime::now(), EPOCH, never_sent)
+                .unwrap()
+        };
+        poll(&mut tracker);
+        tracker.failed(NAME, now, Some(Duration::from_secs(3600)), "offline".into());
+        tracker.resend("Log-2026-10-02-20-00-00.txt");
+        assert!(poll(&mut tracker).due.is_empty(), "held");
+
+        tracker.forget_retries();
+        assert!(tracker.resend.is_empty());
+        assert_eq!(names(&poll(&mut tracker)), [NAME]);
+        assert_eq!(states(&tracker), [QueueState::Due], "no error left");
+        // The next failure waits the first step, not a doubled one.
+        tracker.failed(NAME, now, None, "offline".into());
+        assert_eq!(
+            names(
+                &tracker
+                    .poll(
+                        dir.path(),
+                        now + backoff(1),
+                        SystemTime::now(),
+                        EPOCH,
+                        never_sent
+                    )
+                    .unwrap()
+            ),
+            [NAME]
+        );
     }
 
     #[test]

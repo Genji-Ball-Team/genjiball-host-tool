@@ -733,7 +733,8 @@ impl ApiError {
 #[derive(Debug, Clone, PartialEq)]
 pub enum UploadOutcome {
     Stored(UploadAnswer),
-    /// The server won't take this file (`413`, `422`): sending it again changes nothing.
+    /// The server won't take this file (`400`, `413`, `422`, another `4xx` that won't pass on a
+    /// retry): sending it again as it is changes nothing.
     Refused {
         error: String,
         message: String,
@@ -777,7 +778,11 @@ pub fn read_upload(status: u16, retry_after: Option<&str>, body: &str) -> Upload
         401 => UploadOutcome::TokenRejected { revoked: false },
         403 => UploadOutcome::TokenRejected { revoked: true },
         422 if error.as_ref().is_some_and(|e| e.error == "no_region") => UploadOutcome::NoRegion,
-        413 | 422 => UploadOutcome::Refused {
+        // A client error that sending the same again won't fix (`400 bad_request`: a header the
+        // server won't take, say) is refused, so it shows on the file rather than retrying it
+        // forever. Only those that may pass later are retried: `404` (a server being deployed or
+        // behind a misrouted proxy), `408`, `409 conflict`, `425` and `429`.
+        400..=499 if !matches!(status, 404 | 408 | 409 | 425 | 429) => UploadOutcome::Refused {
             error: error
                 .as_ref()
                 .map_or_else(|| status.to_string(), |e| e.error.clone()),
@@ -1327,6 +1332,38 @@ mod tests {
         assert!(matches!(
             read_upload(413, None, "too big"),
             UploadOutcome::Refused { error, .. } if error == "413"
+        ));
+    }
+
+    #[test]
+    fn refuses_a_bad_request_rather_than_retrying_it() {
+        assert_eq!(
+            read_upload(
+                400,
+                None,
+                r#"{"error":"bad_request","message":"X-Host-Afk: at most 50 matches"}"#
+            ),
+            UploadOutcome::Refused {
+                error: "bad_request".into(),
+                message: "X-Host-Afk: at most 50 matches".into()
+            }
+        );
+        for status in [405, 410, 415] {
+            assert!(
+                matches!(read_upload(status, None, ""), UploadOutcome::Refused { .. }),
+                "{status}"
+            );
+        }
+        // Those that may pass later are still retried.
+        for status in [404, 408, 409, 425, 500, 503] {
+            assert!(
+                matches!(read_upload(status, None, ""), UploadOutcome::Retry { .. }),
+                "{status}"
+            );
+        }
+        assert!(matches!(
+            read_upload(429, Some("60"), ""),
+            UploadOutcome::RateLimited { .. }
         ));
     }
 

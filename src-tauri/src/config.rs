@@ -151,6 +151,11 @@ pub const QUIET_SECS: Tunable = Tunable {
 /// The server refuses bigger uploads (`maxUploadBytes` in genjiball-ranked).
 pub const MAX_UPLOAD_BYTES: u64 = 512 * 1024;
 
+/// The most of a log the live lobby, the debug panel and the overlay's copy count read on each
+/// poll (`watcher::read_tail`): its end, where the match being played is. A log far over the
+/// upload limit isn't read whole every few seconds.
+pub const LIVE_READ_MAX_BYTES: u64 = 4 * 1024 * 1024;
+
 /// The wait before retrying a failed upload (server down, offline), doubled after each failure
 /// of the same file up to `RETRY_MAX_SECS`. A `Retry-After` from the server wins, however long; on
 /// a `429` it holds every upload to that server.

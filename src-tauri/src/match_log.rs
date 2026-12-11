@@ -40,13 +40,25 @@ pub fn read(folder: &Path, file: &str, known: Option<&Known>) -> Result<LogText,
     if !is_plain_log_name(file) {
         return Err(format!("\"{file}\" isn't a Workshop log name"));
     }
-    let bytes = fs::read(folder.join(file)).map_err(|e| match e.kind() {
+    let failed = |e: io::Error| match e.kind() {
         io::ErrorKind::NotFound => {
             format!("{file} isn't in the log folder (deleted, or from another folder)")
         }
         // Locked for a moment while the game writes it: the next poll reads it.
         _ => format!("Couldn't read {file}: {e}"),
-    })?;
+    };
+    let path = folder.join(file);
+    // The window has every complete line already when the file holds nothing more: a log only
+    // grows, so its size says so without reading it (each poll, while the match view shows).
+    let len = fs::metadata(&path).map_err(failed)?.len();
+    if known.is_some_and(|k| k.file == file && k.size == len) {
+        return Ok(LogText {
+            file: file.to_string(),
+            size: len,
+            text: None,
+        });
+    }
+    let bytes = fs::read(&path).map_err(failed)?;
     let complete = log_scan::complete_lines(&bytes);
     let size = complete.len() as u64;
     let unchanged = known.is_some_and(|k| k.file == file && k.size == size);
@@ -135,6 +147,22 @@ mod tests {
             size: first.size,
         };
         assert_eq!(read(dir.path(), NAME, Some(&known)).unwrap().text, None);
+
+        // Nothing past what the window has, by its size alone: nothing new.
+        let whole = "GBR|1|1|1.3.3R|1\n";
+        fs::write(dir.path().join(NAME), whole).unwrap();
+        let same = Known {
+            file: NAME.into(),
+            size: whole.len() as u64,
+        };
+        assert_eq!(
+            read(dir.path(), NAME, Some(&same)).unwrap(),
+            LogText {
+                file: NAME.into(),
+                size: same.size,
+                text: None
+            }
+        );
         // A half-written line finished: new text.
         fs::write(
             dir.path().join(NAME),

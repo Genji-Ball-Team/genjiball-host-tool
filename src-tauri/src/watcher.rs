@@ -561,6 +561,31 @@ pub fn read_capped(path: &Path) -> io::Result<(Vec<u8>, u64)> {
     Ok((bytes, len))
 }
 
+/// The end of the file at `path`: all of it up to `max` bytes, else its last `max` bytes from the
+/// first line that starts in them (so no half line comes first). Never reads more than `max` and
+/// the byte before.
+pub fn read_tail(path: &Path, max: u64) -> io::Result<Vec<u8>> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = fs::File::open(path)?;
+    let len = file.metadata()?.len();
+    if len <= max {
+        let mut bytes = Vec::with_capacity(len as usize);
+        file.take(max).read_to_end(&mut bytes)?;
+        return Ok(bytes);
+    }
+    // From the byte before the cut: whether a line ends there.
+    file.seek(SeekFrom::Start(len - max - 1))?;
+    let mut bytes = Vec::with_capacity(max as usize + 1);
+    file.take(max + 1).read_to_end(&mut bytes)?;
+    // Up to the first line's end (the byte before the cut, if it ends one): a half line goes.
+    let next = bytes
+        .iter()
+        .position(|&b| b == b'\n')
+        .map_or(bytes.len(), |i| i + 1);
+    bytes.drain(..next);
+    Ok(bytes)
+}
+
 /// The newest log file in `folder` (by name: Overwatch names them by when they start), the one
 /// the game is writing if it's writing one. The same as `Tracker::live`.
 pub fn newest_log(folder: &Path) -> io::Result<Option<PathBuf>> {
@@ -1271,6 +1296,22 @@ mod tests {
             (bytes.as_slice(), len),
             (EXAMPLE.as_bytes(), EXAMPLE.len() as u64)
         );
+    }
+
+    #[test]
+    fn reads_the_end_of_a_file_from_a_whole_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(NAME);
+        fs::write(&path, "first\nsecond\nthird\n").unwrap();
+        // All of it, within the limit.
+        assert_eq!(read_tail(&path, 100).unwrap(), b"first\nsecond\nthird\n");
+        // Cut in "second": from the line after.
+        assert_eq!(read_tail(&path, 10).unwrap(), b"third\n");
+        // Cut right after a line's end: from there.
+        assert_eq!(read_tail(&path, 13).unwrap(), b"second\nthird\n");
+        // One line longer than the limit, half-written: nothing whole.
+        fs::write(&path, "x".repeat(50)).unwrap();
+        assert_eq!(read_tail(&path, 10).unwrap(), b"");
     }
 
     #[test]

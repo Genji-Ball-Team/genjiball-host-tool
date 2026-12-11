@@ -24,7 +24,7 @@ use crate::ratings::{Job, PlayerRating, Ratings};
 use crate::server::{self, MatchResult};
 use crate::tourneys::Tourneys;
 use crate::uploader::{Problem, Uploader};
-use crate::{config, log_scan, Store};
+use crate::{config, log_scan, watcher, Store};
 
 /// What the overlay keeps while the tool runs.
 pub struct OverlayState {
@@ -386,7 +386,9 @@ pub fn count_copies(
             let fresh = cache.get(name).is_some_and(|(s, _)| s == size);
             if !fresh {
                 // Locked for a moment while the game writes it: the next poll reads it.
-                let Ok(bytes) = fs::read(folder.join(name)) else {
+                // Its end, where the match being played is: a huge log isn't read whole.
+                let Ok(bytes) = watcher::read_tail(&folder.join(name), config::LIVE_READ_MAX_BYTES)
+                else {
                     return false;
                 };
                 let keys = log_scan::scan(&String::from_utf8_lossy(&bytes)).match_keys;

@@ -1,5 +1,6 @@
 //! Talking to the ranked server (genjiball-ranked `docs/api.md`).
 
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -1052,14 +1053,62 @@ async fn lobby_request(request: reqwest::RequestBuilder, closing: bool) -> Lobby
     }
 }
 
-/// The HTTP client every request goes through (the ranked server and GitHub). A request taking
-/// longer than `timeout` (`config::REQUEST_TIMEOUT_SECS`, as the host set it) fails.
-pub fn client(timeout: Duration) -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
-        .timeout(timeout)
+/// The HTTP client every request goes through (the ranked server and GitHub), with the timeout
+/// its requests get. A request taking longer than `timeout` (`config::REQUEST_TIMEOUT_SECS`, as
+/// the host set it) fails.
+pub fn client(timeout: Duration) -> Result<Http, String> {
+    Ok(Http {
+        client: shared_client()?,
+        timeout,
+    })
+}
+
+/// One `reqwest::Client` for the whole run, built at the first request: its connections (and TLS
+/// sessions) are kept and reused, rather than set up again for every request. It has no timeout
+/// of its own: each request gets the one the host set when it's made (`Http`). Only made from
+/// async code, on Tauri's one runtime, which its pooled connections belong to.
+fn shared_client() -> Result<&'static reqwest::Client, String> {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    if let Some(client) = CLIENT.get() {
+        return Ok(client);
+    }
+    let built = reqwest::Client::builder()
         .user_agent(concat!("genjiball-host-tool/", env!("CARGO_PKG_VERSION")))
         .build()
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    Ok(CLIENT.get_or_init(|| built))
+}
+
+/// The shared client, with the timeout each request it makes gets (`RequestBuilder::timeout`).
+pub struct Http {
+    client: &'static reqwest::Client,
+    timeout: Duration,
+}
+
+impl Http {
+    pub fn get(&self, url: impl reqwest::IntoUrl) -> reqwest::RequestBuilder {
+        self.request(reqwest::Method::GET, url)
+    }
+
+    pub fn post(&self, url: impl reqwest::IntoUrl) -> reqwest::RequestBuilder {
+        self.request(reqwest::Method::POST, url)
+    }
+
+    pub fn put(&self, url: impl reqwest::IntoUrl) -> reqwest::RequestBuilder {
+        self.request(reqwest::Method::PUT, url)
+    }
+
+    pub fn delete(&self, url: impl reqwest::IntoUrl) -> reqwest::RequestBuilder {
+        self.request(reqwest::Method::DELETE, url)
+    }
+
+    fn request(
+        &self,
+        method: reqwest::Method,
+        url: impl reqwest::IntoUrl,
+    ) -> reqwest::RequestBuilder {
+        self.client.request(method, url).timeout(self.timeout)
+    }
 }
 
 /// Asks the server whose token this is.
@@ -1333,6 +1382,41 @@ mod tests {
             read_upload(413, None, "too big"),
             UploadOutcome::Refused { error, .. } if error == "413"
         ));
+    }
+
+    #[test]
+    fn requests_share_one_client_and_keep_their_own_timeout() {
+        tauri::async_runtime::block_on(async { shares_one_client().await });
+    }
+
+    async fn shares_one_client() {
+        let short = client(Duration::from_millis(300)).unwrap();
+        let long = client(Duration::from_secs(30)).unwrap();
+        assert!(std::ptr::eq(short.client, long.client), "one client");
+        let request = long.get("http://127.0.0.1/").build().unwrap();
+        assert_eq!(request.timeout(), Some(&Duration::from_secs(30)));
+
+        // A server that never answers: the short timeout counts, with the user agent sent.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let (seen, request) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            use std::io::Read;
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut buf = [0; 4096];
+            let n = socket.read(&mut buf).unwrap();
+            let _ = seen.send(String::from_utf8_lossy(&buf[..n]).into_owned());
+            std::thread::sleep(Duration::from_secs(5));
+        });
+        let started = std::time::Instant::now();
+        let sent = short.get(&url).send().await;
+        assert!(sent.is_err_and(|e| e.is_timeout()));
+        assert!(started.elapsed() < Duration::from_secs(4));
+        let request = request.recv().unwrap().to_ascii_lowercase();
+        assert!(
+            request.contains("user-agent: genjiball-host-tool/"),
+            "{request}"
+        );
     }
 
     #[test]

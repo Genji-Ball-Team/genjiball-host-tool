@@ -39,7 +39,7 @@
     "@tauri-apps/plugin-dialog": "^2.8.1"
   },
   "devDependencies": {
-    "@genji-ball-team/style": "file:../genji-ball-team-style-2.0.0.tgz",
+    "@genji-ball-team/style": "^2.0.0",
     "@tauri-apps/cli": "^2",
     "@types/node": "^22.20.5",
     "happy-dom": "^20.14.5",

@@ -1268,7 +1268,7 @@ void busy(async () => {
     regionLabel,
     busy,
   }));
-  setupOverlaySettings({ busy, show: (next) => show(next as AppState) });
+  setupOverlaySettings({ busy, show: (next) => show(next as AppState), isBusy: () => running > 0 });
   // Edit mode ended from the overlay, or with its hotkey.
   await listen("overlay-changed", () => {
     if (ready) void refresh();

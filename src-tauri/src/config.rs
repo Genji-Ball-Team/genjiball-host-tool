@@ -677,6 +677,12 @@ pub const STREAM_REQUEST_MAX_BYTES: usize = 8 * 1024;
 /// How long the stream page waits for a request before it hangs up.
 pub const STREAM_READ_TIMEOUT_SECS: u64 = 5;
 
+/// The most connections the stream page serves at once.
+pub const STREAM_MAX_CONNECTIONS: usize = 32;
+
+/// The most searched names, failed jobs or match results the overlay's ratings cache holds at once.
+pub const RATINGS_CACHE_MAX_ENTRIES: usize = 512;
+
 /// Every `Tunable`, in the order the window lists them.
 pub const TUNABLES: [&Tunable; 11] = [
     &POLL_INTERVAL_SECS,

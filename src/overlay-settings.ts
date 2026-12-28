@@ -20,6 +20,7 @@ export interface OverlaySettings {
   scale: number | null;
   onlyWithGame: boolean | null;
   layout?: Record<string, [number, number]>;
+  sizes?: Record<string, number>;
   hotkeys?: Record<string, string>;
   stream: boolean | null;
   streamPort: number | null;
@@ -66,12 +67,17 @@ interface Context {
   busy: (action: () => Promise<void>, showError: (message: string) => void) => Promise<void>;
   /** Shows the state a command returned. */
   show: (next: { overlay: OverlayView }) => Promise<void>;
+  /** Whether an action is currently running (`main.ts` `busy`). */
+  isBusy?: () => boolean;
 }
 
 let view: OverlayView | null = null;
 let context: Context;
 /** The saves asked for, one after the other: each starts from what the one before saved. */
 let saving: Promise<void> = Promise.resolve();
+/** Inline save errors next to hotkeys or stream port, cleared on the next edit. */
+let hotkeySaveError = "";
+let streamSaveError = "";
 
 /**
  * The keys a key press makes, as the hotkey settings take them (`Ctrl+Alt+O`): `null` while only
@@ -127,18 +133,23 @@ function setState(text: string, tone: "good" | "bad"): void {
 function save(
   change: (current: OverlayView) => Partial<OverlaySettings>,
   done?: string,
+  errorTarget: "overlay" | "hotkey" | "stream" = "overlay",
 ): Promise<void> {
   const saved = saving.then(() =>
     context.busy(
       async () => {
         if (!view) return;
         setState("", "good");
+        hotkeySaveError = "";
+        streamSaveError = "";
         const settings = withChange(view, change(view));
         await context.show(await invoke<{ overlay: OverlayView }>("set_overlay", { settings }));
         if (done) toast(done);
       },
       (message) => {
-        setState(message, "bad");
+        if (errorTarget === "hotkey") hotkeySaveError = message;
+        else if (errorTarget === "stream") streamSaveError = message;
+        else setState(message, "bad");
         if (view) render(view);
       },
     ),
@@ -148,13 +159,18 @@ function save(
   return saved;
 }
 
-/** The widget switches, by Settings group. */
+/** The widget switches, by Settings group. Built once and updated in place so toggles keep focus. */
 function widgetGroups(
   container: HTMLElement,
   widgets: OverlayView["widgets"],
   on: string[],
   stream: boolean,
 ): void {
+  const existing = container.querySelectorAll<HTMLInputElement>("input[data-widget]");
+  if (existing.length === widgets.length) {
+    for (const input of existing) input.checked = on.includes(input.dataset.widget ?? "");
+    return;
+  }
   container.replaceChildren();
   const groups = [...new Set(widgets.map((w) => w.group))];
   for (const group of groups) {
@@ -169,6 +185,7 @@ function widgetGroups(
       const help = node("small", widget.help);
       help.id = `${stream ? "stream" : "overlay"}-widget-${widget.key}-help`;
       input.setAttribute("aria-describedby", help.id);
+      input.dataset.widget = widget.key;
       input.checked = on.includes(widget.key);
       input.addEventListener("change", () => {
         const checked = input.checked;
@@ -199,10 +216,31 @@ function hotkeysWith(current: OverlayView, action: string, keys: string): Record
 
 function hotkeyInputs(hotkeys: OverlayView["hotkeys"]): void {
   const container = el("overlay-hotkeys");
+  const existing = container.querySelectorAll<HTMLInputElement>("input[data-hotkey]");
+  if (existing.length === hotkeys.length) {
+    for (const hotkey of hotkeys) {
+      const input = container.querySelector<HTMLInputElement>(
+        `input[data-hotkey="${hotkey.action}"]`,
+      );
+      const reset = container.querySelector<GbButton>(
+        `gb-button[data-hotkey-reset="${hotkey.action}"]`,
+      );
+      if (input) input.value = hotkey.keys ?? "";
+      if (reset) {
+        reset.style.visibility = hotkey.keys === hotkey.default ? "hidden" : "";
+        reset.disabled = context.isBusy?.() ?? false;
+      }
+    }
+    return;
+  }
   container.replaceChildren();
   for (const hotkey of hotkeys) {
+    const id = `overlay-hotkey-${hotkey.action}`;
     const label = node("label", hotkey.label);
+    label.htmlFor = id;
     const input = node("input", "", "hotkey");
+    input.id = id;
+    input.dataset.hotkey = hotkey.action;
     input.type = "text";
     input.readOnly = true;
     input.value = hotkey.keys ?? "";
@@ -211,8 +249,11 @@ function hotkeyInputs(hotkeys: OverlayView["hotkeys"]): void {
     input.addEventListener("keydown", (e) => {
       if (e.key === "Tab") return;
       e.preventDefault();
+      // Don't let `Ctrl+1..5` or `Ctrl+Shift+C` bubble to `desktop.ts` global shortcuts.
+      e.stopPropagation();
+      const saved = view?.hotkeys.find((h) => h.action === hotkey.action);
       if (e.key === "Escape") {
-        input.value = hotkey.keys ?? "";
+        input.value = saved?.keys ?? "";
         input.blur();
         return;
       }
@@ -222,14 +263,21 @@ function hotkeyInputs(hotkeys: OverlayView["hotkeys"]): void {
       void save(
         (current) => ({ hotkeys: hotkeysWith(current, hotkey.action, keys) }),
         keys ? `${hotkey.label}: ${keys}` : `${hotkey.label}: none`,
+        "hotkey",
       );
     });
     const reset = gbButton("Default");
     reset.setAttribute("aria-label", `${hotkey.label}: back to ${hotkey.default}`);
+    reset.dataset.hotkeyReset = hotkey.action;
+    reset.disabled = context.isBusy?.() ?? false;
     // Kept in the grid when hidden, so the rows stay lined up.
     reset.style.visibility = hotkey.keys === hotkey.default ? "hidden" : "";
     reset.addEventListener("click", () => {
-      void save((current) => ({ hotkeys: hotkeysWith(current, hotkey.action, hotkey.default) }));
+      void save(
+        (current) => ({ hotkeys: hotkeysWith(current, hotkey.action, hotkey.default) }),
+        undefined,
+        "hotkey",
+      );
     });
     container.append(label, input, reset);
   }
@@ -254,23 +302,28 @@ function render(v: OverlayView): void {
   el("overlay-layout-actions").hidden = !v.on;
   const edit = el<GbButton>("overlay-edit");
   edit.textContent = v.editing ? "Done editing" : "Edit layout";
-  el("overlay-reset").hidden = Object.keys(v.settings.layout ?? {}).length === 0;
+  const hasCustomLayout =
+    Object.keys(v.settings.layout ?? {}).length > 0 ||
+    Object.keys(v.settings.sizes ?? {}).length > 0;
+  el("overlay-reset").hidden = !hasCustomLayout;
   widgetGroups(el("overlay-widgets"), v.widgets, v.widgetsOn, false);
   range("overlay-opacity", v.opacity, v.opacityRange);
   range("overlay-scale", v.scale, v.scaleRange);
   el<HTMLInputElement>("overlay-with-game").checked = v.onlyWithGame;
   hotkeyInputs(v.hotkeys);
+  const hotkeyMessages = hotkeySaveError ? [hotkeySaveError, ...v.hotkeyErrors] : v.hotkeyErrors;
   const errors = el("overlay-hotkey-error");
-  errors.hidden = v.hotkeyErrors.length === 0;
-  errors.textContent = v.hotkeyErrors.join(". ");
+  errors.hidden = hotkeyMessages.length === 0;
+  errors.textContent = hotkeyMessages.join(". ");
 
   el<HTMLInputElement>("stream-on").checked = v.stream;
   el("stream-settings").hidden = !v.stream;
   el("stream-url").textContent = v.streamUrl ?? "Not served";
   el<GbButton>("stream-copy").hidden = !v.streamUrl;
   const streamError = el("stream-error");
-  streamError.hidden = !v.streamError;
-  streamError.textContent = v.streamError ?? "";
+  const streamMessage = streamSaveError || v.streamError || "";
+  streamError.hidden = !streamMessage;
+  streamError.textContent = streamMessage;
   const port = el<HTMLInputElement>("stream-port");
   port.min = String(v.streamPortRange.min);
   port.max = String(v.streamPortRange.max);
@@ -297,11 +350,8 @@ export function setupOverlaySettings(ctx: Context): void {
     void context.busy(
       async () => {
         setState("", "good");
-        await invoke("set_overlay_layout", { layout: {}, sizes: {} });
         await context.show(
-          await invoke<{ overlay: OverlayView }>("set_overlay_editing", {
-            on: view?.editing ?? false,
-          }),
+          await invoke<{ overlay: OverlayView }>("set_overlay_layout", { layout: {}, sizes: {} }),
         );
         toast("Widgets back in their places and sizes");
       },
@@ -329,12 +379,19 @@ export function setupOverlaySettings(ctx: Context): void {
   });
   el("stream-port-form").addEventListener("submit", (e) => {
     e.preventDefault();
-    const streamPort = Number(el<HTMLInputElement>("stream-port").value);
-    void save(() => ({ streamPort }), "Saved");
+    const raw = el<HTMLInputElement>("stream-port").value.trim();
+    const streamPort = raw === "" ? null : Number(raw);
+    void save(() => ({ streamPort }), "Saved", "stream");
   });
   el("stream-copy").addEventListener("click", () => {
     if (!view?.streamUrl) return;
     const url = view.streamUrl;
-    void navigator.clipboard.writeText(url).then(() => toast("Copied", url));
+    void navigator.clipboard
+      .writeText(url)
+      .then(() => toast("Copied", url))
+      .catch(() => {
+        streamSaveError = "Couldn't copy to the clipboard";
+        if (view) render(view);
+      });
   });
 }

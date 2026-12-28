@@ -270,4 +270,56 @@ describe("saving the overlay settings", () => {
     answers.shift()?.resolve({ overlay: view(["afk", "killFeed"]) });
     await vi.waitFor(() => expect(document.getElementById("overlay-state")?.hidden).toBe(true));
   });
+
+  it("shows the reset button when only sizes are customized and stops hotkey propagation", () => {
+    document.body.innerHTML =
+      /<body>([\s\S]*)<\/body>/.exec(readFileSync("index.html", "utf8"))?.[1] ?? "";
+    invoke.mockReset();
+    setupOverlaySettings({
+      busy: (action) => action(),
+      show: (next) => {
+        renderOverlaySettings(next.overlay);
+        return Promise.resolve();
+      },
+    });
+    const custom: OverlayView = {
+      ...view(["afk"]),
+      settings: {
+        on: true,
+        opacity: null,
+        scale: null,
+        onlyWithGame: null,
+        sizes: { afk: 1.4 },
+        stream: null,
+        streamPort: null,
+      },
+      hotkeys: [
+        {
+          action: "toggle",
+          label: "Show or hide the overlay",
+          default: "Ctrl+Alt+O",
+          keys: "Ctrl+Alt+O",
+        },
+      ],
+    };
+    renderOverlaySettings(custom);
+    expect(document.getElementById("overlay-reset")?.hidden).toBe(false);
+
+    // Hotkey capture stops Ctrl+1 from bubbling to global shortcuts.
+    const docKeydown = vi.fn();
+    document.addEventListener("keydown", docKeydown);
+    const input = document.querySelector<HTMLInputElement>("#overlay-hotkeys input.hotkey");
+    expect(input).not.toBeNull();
+    input?.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "1",
+        code: "Digit1",
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(docKeydown).not.toHaveBeenCalled();
+    document.removeEventListener("keydown", docKeydown);
+  });
 });

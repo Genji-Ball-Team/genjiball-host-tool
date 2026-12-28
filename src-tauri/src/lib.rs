@@ -1329,11 +1329,13 @@ fn set_screenshot_folder(
     Ok(app_state(&app, &store))
 }
 
-/// What the overlay window shows now (#49). Async, so its file reads every poll stay off the main
-/// thread.
+/// What the overlay window shows now (#49). Runs blocking log reads on a blocking thread so they
+/// stay off both the UI thread and Tokio workers.
 #[tauri::command]
-async fn get_overlay_feed(request: FeedRequest, app: tauri::AppHandle) -> Feed {
-    overlay::feed(&app, &request, false)
+async fn get_overlay_feed(request: FeedRequest, app: tauri::AppHandle) -> Result<Feed, String> {
+    tauri::async_runtime::spawn_blocking(move || overlay::feed(&app, &request, false))
+        .await
+        .map_err(|e| format!("Couldn't read the overlay feed: {e}"))
 }
 
 /// The overlay's settings from Settings → Overlay. Where the widgets are isn't changed here: the
@@ -1368,7 +1370,7 @@ fn set_overlay_layout(
     sizes: BTreeMap<String, f64>,
     app: tauri::AppHandle,
     store: State<Store>,
-) -> Result<(), String> {
+) -> Result<AppState, String> {
     store.try_update(|s| {
         s.overlay = settings::normalize_overlay(&OverlaySettings {
             layout,
@@ -1378,7 +1380,7 @@ fn set_overlay_layout(
         Ok(())
     })?;
     let _ = app.emit(overlay_window::CHANGED_EVENT, ());
-    Ok(())
+    Ok(app_state(&app, &store))
 }
 
 /// Switches one widget of the overlay on or off: "Hide this widget" in edit mode.

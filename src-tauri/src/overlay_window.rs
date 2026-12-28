@@ -10,7 +10,7 @@
 //! Its hotkeys (show or hide, edit layout, AFK) are global: Windows takes them before the game
 //! sees them, so `settings::parse_hotkey` only takes keys with Ctrl, Alt or the Windows key.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -29,12 +29,14 @@ pub const CHANGED_EVENT: &str = "overlay-changed";
 
 #[derive(Default)]
 pub struct OverlayWindow {
+    /// Serializes `apply()` so rapid off/on toggles never race window creation or tracking.
+    apply_lock: Mutex<()>,
     /// The host is placing the widgets: the window takes the mouse.
     editing: AtomicBool,
     /// Hidden with its hotkey. Memory only: it shows again after a restart.
     hidden: AtomicBool,
-    /// The loop that follows the game window runs.
-    tracking: AtomicBool,
+    /// Bumped each time the overlay window is created or destroyed: an older tracker thread exits.
+    generation: AtomicU64,
     /// The hotkeys registered now, by action.
     registered: Mutex<Vec<(&'static str, Shortcut)>>,
     /// Hotkeys Windows wouldn't register (another app has them), for Settings.
@@ -59,21 +61,24 @@ impl OverlayWindow {
 /// change to them.
 pub fn apply(app: &AppHandle) {
     let overlay = app.state::<OverlayWindow>();
+    let _guard = overlay.apply_lock.lock().unwrap();
     let on = app.state::<Store>().get().overlay.on();
     register_hotkeys(app, on);
     match (on, app.get_webview_window(LABEL)) {
         (true, None) => {
+            overlay.hidden.store(false, Ordering::Relaxed);
             if let Err(e) = create(app) {
                 log::error!("Couldn't open the overlay: {e}");
                 return;
             }
+            let generation = overlay.generation.fetch_add(1, Ordering::AcqRel) + 1;
             log::info!("Overlay on");
-            if !overlay.tracking.swap(true, Ordering::Relaxed) {
-                track(app.clone());
-            }
+            track(app.clone(), generation);
         }
         (false, Some(window)) => {
+            overlay.generation.fetch_add(1, Ordering::AcqRel);
             overlay.editing.store(false, Ordering::Relaxed);
+            overlay.hidden.store(false, Ordering::Relaxed);
             // Not `close`: the app hides a window it's asked to close.
             let _ = window.destroy();
             log::info!("Overlay off");
@@ -99,7 +104,7 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
         .build()?;
     window.set_ignore_cursor_events(true)?;
     #[cfg(windows)]
-    win::set_passive(&window, true);
+    set_passive_on_main(app, true);
     Ok(())
 }
 
@@ -117,9 +122,19 @@ pub fn set_editing(app: &AppHandle, on: bool) {
     if let Some(window) = app.get_webview_window(LABEL) {
         let _ = window.set_ignore_cursor_events(!on);
         #[cfg(windows)]
-        win::set_passive(&window, !on);
+        set_passive_on_main(app, !on);
     }
     let _ = app.emit(CHANGED_EVENT, ());
+}
+
+#[cfg(windows)]
+fn set_passive_on_main(app: &AppHandle, passive: bool) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(window) = handle.get_webview_window(LABEL) {
+            win::set_passive(&window, passive);
+        }
+    });
 }
 
 /// What a hotkey does.
@@ -212,18 +227,19 @@ pub fn shows(hidden: bool, editing: bool, only_with_game: bool, game_in_front: b
 }
 
 /// Follows the game window while the overlay is on: shows the overlay over it while it's in
-/// front, and hides it otherwise. Ends once the overlay is off.
-fn track(app: AppHandle) {
+/// front, and hides it otherwise. Ends once the overlay is turned off or recreated (`generation`).
+fn track(app: AppHandle, generation: u64) {
     std::thread::spawn(move || {
         let mut last: Option<(Rect, bool)> = None;
         let mut ticks: u32 = 0;
         loop {
             std::thread::sleep(Duration::from_millis(config::OVERLAY_TRACK_MS));
             let overlay = app.state::<OverlayWindow>();
-            let Some(window) = app.get_webview_window(LABEL) else {
-                overlay.tracking.store(false, Ordering::Relaxed);
+            if overlay.generation.load(Ordering::Acquire) != generation
+                || app.get_webview_window(LABEL).is_none()
+            {
                 return;
-            };
+            }
             let only_with_game = app.state::<Store>().get().overlay.only_with_game();
             let game = game_window();
             let visible = shows(
@@ -237,7 +253,20 @@ fn track(app: AppHandle) {
             // Placed again now and then while it shows, to stay over windows that went on top.
             let refresh = visible && ticks.is_multiple_of(config::OVERLAY_REPLACE_TRACKS);
             if last != Some((rect, visible)) || refresh {
-                place(&window, rect, visible);
+                let handle = app.clone();
+                let _ = app.run_on_main_thread(move || {
+                    if handle
+                        .state::<OverlayWindow>()
+                        .generation
+                        .load(Ordering::Acquire)
+                        != generation
+                    {
+                        return;
+                    }
+                    if let Some(window) = handle.get_webview_window(LABEL) {
+                        place(&window, rect, visible);
+                    }
+                });
                 last = Some((rect, visible));
             }
         }
@@ -293,13 +322,14 @@ fn place(window: &tauri::WebviewWindow, rect: Rect, visible: bool) {
 mod win {
     use std::ptr::null;
 
-    use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
+    use windows_sys::Win32::Foundation::{GetLastError, SetLastError, HWND, POINT, RECT};
     use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         FindWindowW, GetClassNameW, GetClientRect, GetForegroundWindow, GetSystemMetrics,
         GetWindowLongPtrW, GetWindowTextW, IsIconic, IsWindowVisible, SetWindowLongPtrW,
-        SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST, SM_CXSCREEN, SM_CYSCREEN, SWP_HIDEWINDOW,
-        SWP_NOACTIVATE, SWP_SHOWWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+        SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST, SM_CXSCREEN, SM_CYSCREEN, SWP_FRAMECHANGED,
+        SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
+        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
     };
 
     use super::Rect;
@@ -416,9 +446,13 @@ mod win {
     /// was) and isn't in Alt+Tab. Off while the host edits the layout.
     pub fn set_passive(window: &tauri::WebviewWindow, passive: bool) {
         let Some(hwnd) = hwnd(window) else { return };
-        // SAFETY: the overlay's own window handle; only its extended style changes.
+        // SAFETY: the overlay's own window handle on the main thread; only its extended style changes.
         unsafe {
+            SetLastError(0);
             let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            if style == 0 && GetLastError() != 0 {
+                return;
+            }
             let flags = (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW) as isize;
             let style = if passive {
                 style | flags
@@ -426,6 +460,15 @@ mod win {
                 (style & !(WS_EX_NOACTIVATE as isize)) | WS_EX_TOOLWINDOW as isize
             };
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style);
+            SetWindowPos(
+                hwnd,
+                std::ptr::null_mut(),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
         }
     }
 }

@@ -246,7 +246,9 @@ const seenKills = new Set<string>();
 function killFeed(kills: Kill[]): HTMLElement {
   const rows = kills.map((k) => {
     const chain =
-      k.chain.length > 1 ? k.chain.slice(0, -1).map((name) => h("span", "via", name)) : [];
+      k.killer !== null && k.chain.at(-1) === k.killer
+        ? k.chain.slice(0, -1).map((name) => h("span", "via", name))
+        : k.chain.map((name) => h("span", "via", name));
     return h(
       "li",
       seenKills.has(k.key) ? null : "fresh",
@@ -256,6 +258,7 @@ function killFeed(kills: Kill[]): HTMLElement {
       k.speed !== null && h("span", "speed num", whole(k.speed)),
     );
   });
+  if (seenKills.size > 200) seenKills.clear();
   for (const k of kills) seenKills.add(k.key);
   return h("ol", "feed", ...rows);
 }
@@ -306,13 +309,13 @@ function roundResult(r: NonNullable<OverlayModel["roundResult"]>): Drawn {
 function summary(s: NonNullable<OverlayModel["matchSummary"]>): Drawn {
   const anyRating = s.rows.some((p) => p.ratingAfter !== null);
   const rows = s.rows.map((p) => {
-    const change =
+    const diff =
       p.ratingBefore !== null && p.ratingAfter !== null
-        ? h(
-            "span",
-            `change ${p.ratingAfter >= p.ratingBefore ? "up" : "down"}`,
-            signed(p.ratingAfter - p.ratingBefore),
-          )
+        ? Math.round(p.ratingAfter - p.ratingBefore)
+        : null;
+    const change =
+      diff !== null
+        ? h("span", `change ${diff > 0 ? "up" : diff < 0 ? "down" : "none"}`, signed(diff))
         : p.ratingAfter !== null
           ? h("span", "change up", "first rating")
           : h("span", "change none", "");
@@ -358,12 +361,15 @@ function session(s: NonNullable<OverlayModel["session"]>): Drawn {
     h("div", "stat", h("span", "num big", value), h("span", "soft", label));
   const change =
     s.hostChange !== null &&
-    h(
-      "div",
-      "stat",
-      h("span", `num big change ${s.hostChange >= 0 ? "up" : "down"}`, signed(s.hostChange)),
-      h("span", "soft", "your rating"),
-    );
+    (() => {
+      const diff = Math.round(s.hostChange);
+      return h(
+        "div",
+        "stat",
+        h("span", `num big change ${diff > 0 ? "up" : diff < 0 ? "down" : "none"}`, signed(diff)),
+        h("span", "soft", "your rating"),
+      );
+    })();
   return {
     tone: "idle",
     body: h(

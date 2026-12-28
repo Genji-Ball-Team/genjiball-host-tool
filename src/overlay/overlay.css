@@ -574,7 +574,7 @@ body.editing .grip:hover {
   color: var(--faint);
   cursor: default;
 }
-.menu button:last-child {
+.menu button.danger {
   color: #ffb3b3;
 }
 .menu hr {

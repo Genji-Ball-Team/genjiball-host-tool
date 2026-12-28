@@ -103,7 +103,10 @@ export interface LiveRound {
 }
 
 export function readLog(text: string): LogView {
-  const parsed = parseLog(text, { acceptedFormats: acceptedLogFormats });
+  return readParsed(text, parseLog(text, { acceptedFormats: acceptedLogFormats }));
+}
+
+export function readParsed(text: string, parsed: ReturnType<typeof parseLog>): LogView {
   const last = parsed.matches.length - 1;
   return {
     matches: parsed.matches.map((match, i) =>

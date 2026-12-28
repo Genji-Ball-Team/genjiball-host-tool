@@ -81,17 +81,17 @@ Settings → **Overlay** puts the tool's status, the lobby's ranks and the match
 
 In the **Uploads** view each log file is listed with the players in it and what happened to it.
 
-| It says | What it means |
-|---|---|
-| Being played: uploaded when the match ends or the log stops growing | The game is still writing this file |
-| Waiting to upload | Ready, will go in the next moments |
-| Upload failed: ... Retrying automatically | No connection or the server had a problem. It tries again by itself; "Retry now" tries at once |
-| Accepted | The match is stored and counts. "View on the site" opens its page |
-| Waiting for an admin | An admin has to check it before it counts. Either you're an untrusted host (every match waits; ask an admin to make you trusted) or the match has something odd, such as two players with the same name |
-| Rejected: ... | The server didn't take the match; the reason is shown |
-| Voided by an admin | An admin removed it from the ratings |
-| Already uploaded | The server already has this match, nothing more to do |
-| No match in it | The file has no ranked match (for example a different game mode) |
+| It says                                                             | What it means                                                                                                                                                                                           |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Being played: uploaded when the match ends or the log stops growing | The game is still writing this file                                                                                                                                                                     |
+| Waiting to upload                                                   | Ready, will go in the next moments                                                                                                                                                                      |
+| Upload failed: ... Retrying automatically                           | No connection or the server had a problem. It tries again by itself; "Retry now" tries at once                                                                                                          |
+| Accepted                                                            | The match is stored and counts. "View on the site" opens its page                                                                                                                                       |
+| Waiting for an admin                                                | An admin has to check it before it counts. Either you're an untrusted host (every match waits; ask an admin to make you trusted) or the match has something odd, such as two players with the same name |
+| Rejected: ...                                                       | The server didn't take the match; the reason is shown                                                                                                                                                   |
+| Voided by an admin                                                  | An admin removed it from the ratings                                                                                                                                                                    |
+| Already uploaded                                                    | The server already has this match, nothing more to do                                                                                                                                                   |
+| No match in it                                                      | The file has no ranked match (for example a different game mode)                                                                                                                                        |
 
 The status can change later: an admin may accept, reject or void a match after you uploaded it. The tool asks the server every couple of minutes; "Check again" next to your host token (Settings → Account) asks straight away.
 
@@ -105,17 +105,17 @@ It also says, before you upload, whether the match will count the way the server
 
 At the top of the Uploads view. Home lists the same problems, each with a button to the place that fixes it.
 
-| It says | What to do |
-|---|---|
-| Watching for ranked matches | Nothing, all good |
-| Watching. N ranked logs to upload | They're on their way |
-| Paused: there's no host token for this server | Paste a token |
-| Paused: the server doesn't know this token | Check you pasted all of it, or ask an admin for a new one |
-| Paused: this token was revoked | Ask an admin for a new one |
-| Paused: you have no home region yet | Pick your region |
-| Paused until the settings file is fixed | The tool couldn't read `settings.json`, or it holds a value the tool won't take. Change a setting in the window, or fix or delete the file |
-| Can't read the log folder: ... | Check the folder exists and your Windows account can open it, or choose another |
-| Waiting for the Workshop log folder | Choose the log folder, or turn on the log file in Overwatch and play a game |
+| It says                                       | What to do                                                                                                                                 |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Watching for ranked matches                   | Nothing, all good                                                                                                                          |
+| Watching. N ranked logs to upload             | They're on their way                                                                                                                       |
+| Paused: there's no host token for this server | Paste a token                                                                                                                              |
+| Paused: the server doesn't know this token    | Check you pasted all of it, or ask an admin for a new one                                                                                  |
+| Paused: this token was revoked                | Ask an admin for a new one                                                                                                                 |
+| Paused: you have no home region yet           | Pick your region                                                                                                                           |
+| Paused until the settings file is fixed       | The tool couldn't read `settings.json`, or it holds a value the tool won't take. Change a setting in the window, or fix or delete the file |
+| Can't read the log folder: ...                | Check the folder exists and your Windows account can open it, or choose another                                                            |
+| Waiting for the Workshop log folder           | Choose the log folder, or turn on the log file in Overwatch and play a game                                                                |
 
 If something else is wrong, ask in the [Discord](https://discord.gg/sv9VVjh5pT).
 

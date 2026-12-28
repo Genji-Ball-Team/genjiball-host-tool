@@ -47,16 +47,44 @@ export interface HomeInput {
 }
 
 /** The status line at the top of Home, and its colour. */
-export function headline(input: HomeInput, serverName: string): { text: string; detail: string; tone: Tone } {
+export function headline(
+  input: HomeInput,
+  serverName: string,
+): { text: string; detail: string; tone: Tone } {
   const { upload } = input;
-  if (input.settingsError) return { text: "Uploads are paused", detail: "The settings file can't be read: see above.", tone: "bad" };
-  if (upload?.problem) return { text: "Uploads are paused", detail: "Fix what's listed below and they go on by themselves.", tone: "bad" };
-  if (input.dryRun) return { text: "Dry run", detail: "Ranked logs are picked as usual, but nothing is uploaded.", tone: "warn" };
+  if (input.settingsError)
+    return {
+      text: "Uploads are paused",
+      detail: "The settings file can't be read: see above.",
+      tone: "bad",
+    };
+  if (upload?.problem)
+    return {
+      text: "Uploads are paused",
+      detail: "Fix what's listed below and they go on by themselves.",
+      tone: "bad",
+    };
+  if (input.dryRun)
+    return {
+      text: "Dry run",
+      detail: "Ranked logs are picked as usual, but nothing is uploaded.",
+      tone: "warn",
+    };
   // A wrong folder, or log files switched off in the game, mustn't look like all is well.
-  if (input.noLog && !upload?.retrying) return { text: "Waiting for a Workshop log", detail: "", tone: "neutral" };
+  if (input.noLog && !upload?.retrying)
+    return { text: "Waiting for a Workshop log", detail: "", tone: "neutral" };
   if (!upload) return { text: `Uploading to ${serverName}`, detail: "Starting…", tone: "good" };
-  const waiting = upload.waiting === 1 ? "1 ranked log to upload." : upload.waiting ? `${upload.waiting} ranked logs to upload.` : "Watching for ranked matches.";
-  return { text: `Uploading to ${serverName}`, detail: waiting, tone: upload.retrying ? "warn" : "good" };
+  const waiting =
+    upload.waiting === 1
+      ? "1 ranked log to upload."
+      : upload.waiting
+        ? `${upload.waiting} ranked logs to upload.`
+        : "Watching for ranked matches.";
+  return {
+    text: `Uploading to ${serverName}`,
+    detail: waiting,
+    tone: upload.retrying ? "warn" : "good",
+  };
 }
 
 /** What stops or holds up uploads, each with the button to the place that fixes it. */
@@ -64,23 +92,37 @@ export function problems(input: HomeInput): Problem[] {
   const found: Problem[] = [];
   const kind = input.upload?.problem?.kind;
 
-  if (kind === "tokenRejected" || input.tokenCheck === "unknown" || input.tokenCheck === "revoked") {
+  if (
+    kind === "tokenRejected" ||
+    input.tokenCheck === "unknown" ||
+    input.tokenCheck === "revoked"
+  ) {
     const revoked = input.upload?.problem?.revoked ?? input.tokenCheck === "revoked";
     found.push({
-      text: revoked ? "Your host token was revoked. Ask an admin for a new one." : "The server doesn't know your host token.",
+      text: revoked
+        ? "Your host token was revoked. Ask an admin for a new one."
+        : "The server doesn't know your host token.",
       fix: { kind: "changeToken", label: "Change token" },
     });
   } else if (input.tokenCheck === "unreachable") {
-    found.push({ text: `Couldn't check your token: ${input.unreachable ?? "the server didn't answer"}`, fix: { kind: "checkToken", label: "Check again" } });
+    found.push({
+      text: `Couldn't check your token: ${input.unreachable ?? "the server didn't answer"}`,
+      fix: { kind: "checkToken", label: "Check again" },
+    });
   }
 
   if (!input.logFolder || !input.logFolder.exists || kind === "noFolder") {
     found.push({
-      text: input.logFolder ? "The Workshop log folder isn't there yet. Turn on log files in the game's settings, or choose the folder." : "No Workshop log folder.",
+      text: input.logFolder
+        ? "The Workshop log folder isn't there yet. Turn on log files in the game's settings, or choose the folder."
+        : "No Workshop log folder.",
       fix: { kind: "pane", pane: "game", label: "Choose folder" },
     });
   } else if (kind === "folderUnreadable") {
-    found.push({ text: `Can't read the log folder: ${input.upload?.problem?.message ?? ""}`, fix: { kind: "pane", pane: "game", label: "Log folder" } });
+    found.push({
+      text: `Can't read the log folder: ${input.upload?.problem?.message ?? ""}`,
+      fix: { kind: "pane", pane: "game", label: "Log folder" },
+    });
   } else if (input.noLog) {
     found.push({
       text: "No log in this folder yet. Turn on Workshop Inspector Log File in Overwatch's settings, or check the folder.",
@@ -89,13 +131,32 @@ export function problems(input: HomeInput): Problem[] {
     });
   }
 
-  if (kind === "noRegion") found.push({ text: "You have no home region yet. Pick the region you host in.", fix: { kind: "pane", pane: "game", label: "Pick region" } });
-  if (kind === "local") found.push({ text: input.upload?.problem?.message ?? "Uploads are paused.", fix: { kind: "view", view: "uploads", label: "Uploads" } });
-  if (input.dryRun) found.push({ text: "Dry run is on: nothing is uploaded.", fix: { kind: "dryRunOff", label: "Turn it off" } });
-  if (input.upload?.retrying) found.push({ text: `An upload failed and is retried automatically: ${input.upload.retrying}`, fix: { kind: "view", view: "uploads", label: "Uploads" } });
+  if (kind === "noRegion")
+    found.push({
+      text: "You have no home region yet. Pick the region you host in.",
+      fix: { kind: "pane", pane: "game", label: "Pick region" },
+    });
+  if (kind === "local")
+    found.push({
+      text: input.upload?.problem?.message ?? "Uploads are paused.",
+      fix: { kind: "view", view: "uploads", label: "Uploads" },
+    });
+  if (input.dryRun)
+    found.push({
+      text: "Dry run is on: nothing is uploaded.",
+      fix: { kind: "dryRunOff", label: "Turn it off" },
+    });
+  if (input.upload?.retrying)
+    found.push({
+      text: `An upload failed and is retried automatically: ${input.upload.retrying}`,
+      fix: { kind: "view", view: "uploads", label: "Uploads" },
+    });
   if (input.screenshotsDue) {
     found.push({
-      text: input.screenshotsDue === 1 ? "A tourney lobby needs your verify screenshot." : `${input.screenshotsDue} tourney lobbies need your verify screenshot.`,
+      text:
+        input.screenshotsDue === 1
+          ? "A tourney lobby needs your verify screenshot."
+          : `${input.screenshotsDue} tourney lobbies need your verify screenshot.`,
       fix: { kind: "view", view: "tourneys", label: "Tourneys" },
     });
   }
@@ -118,7 +179,12 @@ export function ago(iso: string, now: number): string {
  * only while it's on (`lobby`: what it saw, `null` while off); else the live log having grown
  * within the quiet time says so.
  */
-export function matchInProgress(lobby: "idle" | "unranked" | "playing" | null, writtenAt: string | null, quietSecs: number, now: number): boolean {
+export function matchInProgress(
+  lobby: "idle" | "unranked" | "playing" | null,
+  writtenAt: string | null,
+  quietSecs: number,
+  now: number,
+): boolean {
   if (lobby !== null) return lobby === "playing";
   return writtenAt !== null && now - new Date(writtenAt).getTime() < quietSecs * 1000;
 }

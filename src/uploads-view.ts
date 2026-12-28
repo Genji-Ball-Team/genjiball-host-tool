@@ -9,7 +9,17 @@ import { flash } from "./home-view";
 import { watchLog, type LogWatch } from "./match-view";
 import { tourneyLabel } from "./tourneys-view";
 import { gbButton, type GbButton } from "./ui";
-import { answerRegions, describeAnswer, describeQueued, describeUploads, onSite, retryLabel, type HistoryEntry, type HistoryPage, type UploadStatus } from "./uploads-model";
+import {
+  answerRegions,
+  describeAnswer,
+  describeQueued,
+  describeUploads,
+  onSite,
+  retryLabel,
+  type HistoryEntry,
+  type HistoryPage,
+  type UploadStatus,
+} from "./uploads-model";
 import { markView } from "./views";
 
 /** What the view needs from the rest of the window. */
@@ -34,7 +44,10 @@ export function renderUploads(status: UploadStatus): void {
   const retrying = el("upload-retrying");
   retrying.hidden = !status.retrying;
   // No token yet: Home shows the setup instead.
-  markView("uploads", Boolean((status.problem && status.problem.kind !== "noToken") || status.retrying));
+  markView(
+    "uploads",
+    Boolean((status.problem && status.problem.kind !== "noToken") || status.retrying),
+  );
   retrying.textContent = status.retrying ? `Last upload failed, retrying: ${status.retrying}` : "";
 
   // The status carries the newest page. An older one is asked for again when anything in the
@@ -57,7 +70,11 @@ function renderUploadRegion(status: UploadStatus): void {
     line.textContent = "Uploading as your home region.";
     return;
   }
-  line.replaceChildren("Uploading as ", node("strong", context().regionLabel(status.region)), status.chosenRegion ? "." : " (your home region).");
+  line.replaceChildren(
+    "Uploading as ",
+    node("strong", context().regionLabel(status.region)),
+    status.chosenRegion ? "." : " (your home region).",
+  );
 }
 
 function span(text: string, className: string): HTMLSpanElement {
@@ -92,10 +109,15 @@ function historyItem(entry: HistoryEntry): HTMLLIElement {
 
   const actions = node("div", "", "row");
   const retry = retryLabel(entry);
-  if (retry) actions.append(button(retry, () => invoke<void>("retry_upload", { file: entry.file })));
+  if (retry)
+    actions.append(button(retry, () => invoke<void>("retry_upload", { file: entry.file })));
   const matches = entry.answer?.kind === "answered" ? entry.answer.matches.filter(onSite) : [];
   for (const match of matches) {
-    actions.append(button(matches.length > 1 ? `Match ${match.matchId} on the site` : "View on the site", () => invoke<void>("open_match", { matchId: match.matchId })));
+    actions.append(
+      button(matches.length > 1 ? `Match ${match.matchId} on the site` : "View on the site", () =>
+        invoke<void>("open_match", { matchId: match.matchId }),
+      ),
+    );
   }
   actions.append(matchToggle(entry, item));
   item.append(actions);
@@ -119,7 +141,10 @@ function matchToggle(entry: HistoryEntry, item: HTMLLIElement): GbButton {
       shownMatches.delete(entry.file);
     } else {
       const box = node("div");
-      shownMatches.set(entry.file, { box, watch: watchLog(box, { kind: "file", file: entry.file }, () => context().matchViewPollSecs) });
+      shownMatches.set(entry.file, {
+        box,
+        watch: watchLog(box, { kind: "file", file: entry.file }, () => context().matchViewPollSecs),
+      });
     }
     const next = historyItem(entry);
     item.replaceWith(next);
@@ -139,7 +164,7 @@ let historyRevision = -1;
 let seenUploads: { server: string; keys: Set<string> } | null = null;
 /** When each new upload came in, while it's lit up (the `.fresh` animation's length). */
 const freshSince = new Map<string, number>();
-const FRESH_MS = 2000;
+const freshMs = 2000;
 
 function renderHistory(page: HistoryPage): void {
   // Past the end gives the last page: stay there.
@@ -164,7 +189,7 @@ function renderHistory(page: HistoryPage): void {
     items.forEach((item, i) => {
       const since = freshSince.get(keys[i] ?? "");
       if (since === undefined) return;
-      if (now - since > FRESH_MS) freshSince.delete(keys[i] ?? "");
+      if (now - since > freshMs) freshSince.delete(keys[i] ?? "");
       else flash(item, now - since);
     });
   }
@@ -172,7 +197,9 @@ function renderHistory(page: HistoryPage): void {
   el("uploads-pager").hidden = page.total <= page.pageSize;
   el("uploads-newer").hidden = page.page === 0;
   el("uploads-older").hidden = first + page.entries.length >= page.total;
-  el("uploads-range").textContent = page.total ? `${first + 1}–${first + page.entries.length} of ${page.total}` : "";
+  el("uploads-range").textContent = page.total
+    ? `${first + 1}–${first + page.entries.length} of ${page.total}`
+    : "";
 }
 
 /** Asks for a page of the history and shows it, unless another page was asked for meanwhile. */
@@ -198,6 +225,12 @@ export function closeMatchViews(): void {
 /** Binds the pager. Call once. */
 export function setupUploads(get: () => UploadsContext): void {
   context = get;
-  el("uploads-newer").addEventListener("click", () => void context().busy(() => showHistoryPage(historyPage - 1), showUploadsError));
-  el("uploads-older").addEventListener("click", () => void context().busy(() => showHistoryPage(historyPage + 1), showUploadsError));
+  el("uploads-newer").addEventListener(
+    "click",
+    () => void context().busy(() => showHistoryPage(historyPage - 1), showUploadsError),
+  );
+  el("uploads-older").addEventListener(
+    "click",
+    () => void context().busy(() => showHistoryPage(historyPage + 1), showUploadsError),
+  );
 }

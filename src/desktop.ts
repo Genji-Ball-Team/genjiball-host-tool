@@ -5,7 +5,7 @@
  * ranked code. Text selection and overscroll are turned off in the CSS.
  */
 import { errorText } from "./dom";
-import { VIEWS, type View } from "./views";
+import { views, type View } from "./views";
 
 /** The keys of a key press that matter here. */
 export interface Keys {
@@ -17,12 +17,13 @@ export interface Keys {
   metaKey: boolean;
 }
 
-export type Shortcut = { kind: "view"; view: View } | { kind: "copyRankedCode" } | { kind: "block" };
+export type Shortcut =
+  { kind: "view"; view: View } | { kind: "copyRankedCode" } | { kind: "block" };
 
 /** The browser's own shortcuts, by key with Ctrl (lower case): reload, print, find, view source, save, downloads, history, zoom. */
-const BROWSER_CTRL_KEYS = new Set(["r", "p", "f", "g", "u", "s", "j", "h", "+", "=", "-", "0"]);
+const browserCtrlKeys = new Set(["r", "p", "f", "g", "u", "s", "j", "h", "+", "=", "-", "0"]);
 /** The browser's own keys without Ctrl: reload, find next, caret browsing. */
-const BROWSER_KEYS = new Set(["F5", "F3", "F7", "BrowserBack", "BrowserForward", "BrowserRefresh"]);
+const browserKeys = new Set(["F5", "F3", "F7", "BrowserBack", "BrowserForward", "BrowserRefresh"]);
 
 /** What a key press does in the window: one of its shortcuts, a browser shortcut to drop, or nothing. */
 export function shortcut(keys: Keys): Shortcut | null {
@@ -30,20 +31,25 @@ export function shortcut(keys: Keys): Shortcut | null {
   // `code`, so Ctrl+1 works on any keyboard layout (AZERTY gives `&` as the key).
   const digit = /^(?:Digit|Numpad)([1-9])$/.exec(keys.code)?.[1];
   if (ctrl && !keys.shiftKey && !keys.altKey && digit) {
-    const view = VIEWS[Number(digit) - 1];
+    const view = views[Number(digit) - 1];
     return view ? { kind: "view", view } : null;
   }
   if (ctrl && keys.shiftKey && keys.code === "KeyC") return { kind: "copyRankedCode" };
-  if (ctrl && BROWSER_CTRL_KEYS.has(keys.key.toLowerCase())) return { kind: "block" };
-  if (BROWSER_KEYS.has(keys.key)) return { kind: "block" };
+  if (ctrl && browserCtrlKeys.has(keys.key.toLowerCase())) return { kind: "block" };
+  if (browserKeys.has(keys.key)) return { kind: "block" };
   // Back and forward.
-  if (keys.altKey && (keys.key === "ArrowLeft" || keys.key === "ArrowRight")) return { kind: "block" };
+  if (keys.altKey && (keys.key === "ArrowLeft" || keys.key === "ArrowRight"))
+    return { kind: "block" };
   return null;
 }
 
 /** Text fields keep the browser's menu (cut, copy, paste) and their own keys. */
 function isTextField(target: EventTarget | null): boolean {
-  return target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit"].includes(target.type));
+  return (
+    target instanceof HTMLTextAreaElement ||
+    (target instanceof HTMLInputElement &&
+      !["checkbox", "radio", "button", "submit"].includes(target.type))
+  );
 }
 
 /**
@@ -56,12 +62,17 @@ export async function copyBuilt(code: string, keep: () => void = () => {}): Prom
   } catch (err) {
     keep();
     const reason = errorText(err);
-    throw new Error(`Built the code but couldn't copy it (${reason}). Click again to copy.`, { cause: err });
+    throw new Error(`Built the code but couldn't copy it (${reason}). Click again to copy.`, {
+      cause: err,
+    });
   }
 }
 
 /** Binds the window's keys, menu, wheel and drags. Call once. */
-export function setupDesktop(actions: { showView(view: View): void; copyRankedCode(): void }): void {
+export function setupDesktop(actions: {
+  showView(view: View): void;
+  copyRankedCode(): void;
+}): void {
   document.addEventListener("keydown", (event) => {
     const found = shortcut(event);
     if (!found) return;

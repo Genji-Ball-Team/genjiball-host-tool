@@ -9,39 +9,110 @@
   <body>
     <header class="titlebar" data-tauri-drag-region>
       <div class="brand" data-tauri-drag-region>
-        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" data-tauri-drag-region><circle cx="16" cy="16" r="13" /><path d="M6 23 26 9" stroke-width="3.5" stroke-linecap="round" /></svg>
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" data-tauri-drag-region>
+          <circle cx="16" cy="16" r="13" />
+          <path d="M6 23 26 9" stroke-width="3.5" stroke-linecap="round" />
+        </svg>
         <span class="brand-name" data-tauri-drag-region>Genji Ball Host Tool</span>
       </div>
       <gb-chip class="down" id="afk-tag" hidden>AFK</gb-chip>
-      <span class="connection" id="titlebar-state" data-tone="good" data-tauri-drag-region hidden><i aria-hidden="true"></i><span id="titlebar-state-text"></span></span>
+      <span class="connection" id="titlebar-state" data-tone="good" data-tauri-drag-region hidden
+        ><i aria-hidden="true"></i><span id="titlebar-state-text"></span
+      ></span>
       <div class="window-controls">
-        <button type="button" id="window-minimize" aria-label="Minimise" title="Minimise"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 5h8" /></svg></button>
-        <button type="button" id="window-maximize" aria-label="Maximise" title="Maximise"><svg viewBox="0 0 10 10" aria-hidden="true"><path id="window-maximize-icon" d="M1.5 1.5h7v7h-7z" /></svg></button>
-        <button type="button" id="window-close" class="close" aria-label="Close to the tray" title="Close to the tray"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="m1.5 1.5 7 7m0-7-7 7" /></svg></button>
+        <button type="button" id="window-minimize" aria-label="Minimise" title="Minimise">
+          <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 5h8" /></svg>
+        </button>
+        <button type="button" id="window-maximize" aria-label="Maximise" title="Maximise">
+          <svg viewBox="0 0 10 10" aria-hidden="true">
+            <path id="window-maximize-icon" d="M1.5 1.5h7v7h-7z" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          id="window-close"
+          class="close"
+          aria-label="Close to the tray"
+          title="Close to the tray"
+        >
+          <svg viewBox="0 0 10 10" aria-hidden="true"><path d="m1.5 1.5 7 7m0-7-7 7" /></svg>
+        </button>
       </div>
     </header>
     <div class="app">
       <nav class="sidebar" aria-label="Views">
         <div class="nav">
           <i class="nav-marker" id="nav-marker" aria-hidden="true"></i>
-          <button type="button" id="nav-home" data-view="home" aria-controls="view-home" aria-label="Home" title="Home">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M4.5 10.5 12 4.5l7.5 6V19a1 1 0 0 1-1 1h-4v-5.5h-5V20h-4a1 1 0 0 1-1-1Z" /><path d="M4.5 10.5 12 4.5l7.5 6V19a1 1 0 0 1-1 1h-4v-5.5h-5V20h-4a1 1 0 0 1-1-1Z" /></svg>
+          <button
+            type="button"
+            id="nav-home"
+            data-view="home"
+            aria-controls="view-home"
+            aria-label="Home"
+            title="Home"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                class="fill"
+                d="M4.5 10.5 12 4.5l7.5 6V19a1 1 0 0 1-1 1h-4v-5.5h-5V20h-4a1 1 0 0 1-1-1Z"
+              />
+              <path d="M4.5 10.5 12 4.5l7.5 6V19a1 1 0 0 1-1 1h-4v-5.5h-5V20h-4a1 1 0 0 1-1-1Z" />
+            </svg>
             <span>Home</span><i class="dot" id="nav-home-dot" hidden></i>
           </button>
-          <button type="button" id="nav-match" data-view="match" aria-controls="view-match" aria-label="Match" title="Match">
+          <button
+            type="button"
+            id="nav-match"
+            data-view="match"
+            aria-controls="view-match"
+            aria-label="Match"
+            title="Match"
+          >
             <gb-icon name="live"></gb-icon>
             <span>Match</span>
           </button>
-          <button type="button" id="nav-uploads" data-view="uploads" aria-controls="view-uploads" aria-label="Uploads" title="Uploads">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M4.5 15v4a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-4Z" /><path d="M12 15.5V4M7.5 8.5 12 4l4.5 4.5M4.5 15v4a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-4" /></svg>
+          <button
+            type="button"
+            id="nav-uploads"
+            data-view="uploads"
+            aria-controls="view-uploads"
+            aria-label="Uploads"
+            title="Uploads"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path class="fill" d="M4.5 15v4a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-4Z" />
+              <path
+                d="M12 15.5V4M7.5 8.5 12 4l4.5 4.5M4.5 15v4a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-4"
+              />
+            </svg>
             <span>Uploads</span><i class="dot" id="nav-uploads-dot" hidden></i>
           </button>
-          <button type="button" id="nav-tourneys" data-view="tourneys" aria-controls="view-tourneys" aria-label="Tourneys" title="Tourneys">
+          <button
+            type="button"
+            id="nav-tourneys"
+            data-view="tourneys"
+            aria-controls="view-tourneys"
+            aria-label="Tourneys"
+            title="Tourneys"
+          >
             <gb-icon name="tourney"></gb-icon>
             <span>Tourneys</span><i class="dot" id="nav-tourneys-dot" hidden></i>
           </button>
-          <button type="button" id="nav-settings" data-view="settings" aria-controls="view-settings" aria-label="Settings" title="Settings">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle class="fill" cx="9" cy="7" r="2.5" /><circle class="fill" cx="15" cy="17" r="2.5" /><path d="M4 7h2.5M11.5 7H20M4 17h8.5M17.5 17H20" /><circle cx="9" cy="7" r="2.5" /><circle cx="15" cy="17" r="2.5" /></svg>
+          <button
+            type="button"
+            id="nav-settings"
+            data-view="settings"
+            aria-controls="view-settings"
+            aria-label="Settings"
+            title="Settings"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle class="fill" cx="9" cy="7" r="2.5" />
+              <circle class="fill" cx="15" cy="17" r="2.5" />
+              <path d="M4 7h2.5M11.5 7H20M4 17h8.5M17.5 17H20" />
+              <circle cx="9" cy="7" r="2.5" />
+              <circle cx="15" cy="17" r="2.5" />
+            </svg>
             <span>Settings</span>
           </button>
         </div>
@@ -62,28 +133,50 @@
               <p class="lede">Three things, then it uploads your ranked matches by itself.</p>
               <ol class="steps">
                 <li>
-                  <div><b>Host token</b><span class="muted">From an admin. Kept on this PC, encrypted.</span></div>
+                  <div>
+                    <b>Host token</b
+                    ><span class="muted">From an admin. Kept on this PC, encrypted.</span>
+                  </div>
                   <gb-button variant="primary" id="setup-token-add">Add token</gb-button>
                 </li>
                 <li id="setup-folder">
-                  <div><b>Workshop log folder</b><span class="muted" id="setup-folder-state"></span></div>
+                  <div>
+                    <b>Workshop log folder</b><span class="muted" id="setup-folder-state"></span>
+                  </div>
                   <gb-button id="setup-folder-choose">Choose folder</gb-button>
                 </li>
                 <li>
-                  <div><b>Log files on in the game</b><span class="muted">Overwatch options → Gameplay → General → Enable Workshop Inspector Log File.</span></div>
+                  <div>
+                    <b>Log files on in the game</b
+                    ><span class="muted"
+                      >Overwatch options → Gameplay → General → Enable Workshop Inspector Log
+                      File.</span
+                    >
+                  </div>
                 </li>
               </ol>
             </div>
 
             <div id="home">
               <div class="status-card" id="home-status" data-tone="good">
-                <p class="status-line"><span class="status-dot" aria-hidden="true"></span><b id="home-headline"></b></p>
+                <p class="status-line">
+                  <span class="status-dot" aria-hidden="true"></span><b id="home-headline"></b>
+                </p>
                 <p class="muted" id="home-detail"></p>
                 <dl class="facts">
                   <dt>Host</dt>
-                  <dd><span id="home-host"></span> <gb-chip class="down" id="home-host-trust" hidden>Untrusted</gb-chip> <span class="status" id="home-token"></span></dd>
+                  <dd>
+                    <span id="home-host"></span>
+                    <gb-chip class="down" id="home-host-trust" hidden>Untrusted</gb-chip>
+                    <span class="status" id="home-token"></span>
+                  </dd>
                   <dt>Region</dt>
-                  <dd><span id="home-region"></span> <gb-button variant="ghost" class="link" id="home-region-change">Change</gb-button></dd>
+                  <dd>
+                    <span id="home-region"></span>
+                    <gb-button variant="ghost" class="link" id="home-region-change"
+                      >Change</gb-button
+                    >
+                  </dd>
                   <dt>Workshop log</dt>
                   <dd id="home-log"></dd>
                 </dl>
@@ -92,29 +185,51 @@
               <ul class="problems" id="home-problems"></ul>
 
               <div class="home-code">
-                <gb-button variant="primary" class="big" id="ranked-code-copy">Copy ranked code</gb-button>
+                <gb-button variant="primary" class="big" id="ranked-code-copy"
+                  >Copy ranked code</gb-button
+                >
                 <div>
                   <p id="ranked-code-state" role="status" hidden></p>
                   <details class="hint">
-                    <summary>Paste it into the Workshop's import. <span class="more">More</span></summary>
-                    <p>The latest ranked release of Genji Ball (or the one picked under Settings → Advanced), with the top 10 of this server and region tagged with their place and rating, and everyone else in a rank tier with its name. The tags are as new as the code: get a new one when the leaderboard changes.</p>
+                    <summary>
+                      Paste it into the Workshop's import. <span class="more">More</span>
+                    </summary>
+                    <p>
+                      The latest ranked release of Genji Ball (or the one picked under Settings →
+                      Advanced), with the top 10 of this server and region tagged with their place
+                      and rating, and everyone else in a rank tier with its name. The tags are as
+                      new as the code: get a new one when the leaderboard changes.
+                    </p>
                   </details>
                 </div>
               </div>
 
               <div class="switches">
                 <div class="switch-card" id="afk">
-                  <gb-field class="switch-field" label="AFK"><input type="checkbox" id="afk-toggle" role="switch" aria-describedby="afk-note" /></gb-field>
+                  <gb-field class="switch-field" label="AFK"
+                    ><input
+                      type="checkbox"
+                      id="afk-toggle"
+                      role="switch"
+                      aria-describedby="afk-note"
+                  /></gb-field>
                   <p class="status" id="afk-state" role="status"></p>
                   <details class="hint" id="afk-note">
-                    <summary>Rounds that start while you're AFK aren't rated for you. <span class="more">More</span></summary>
-                    <p>Other players still count. AFK stays on across matches until you turn it off.</p>
+                    <summary>
+                      Rounds that start while you're AFK aren't rated for you.
+                      <span class="more">More</span>
+                    </summary>
+                    <p>
+                      Other players still count. AFK stays on across matches until you turn it off.
+                    </p>
                   </details>
                   <p class="note bad" id="afk-error" hidden></p>
                 </div>
 
                 <div class="switch-card" id="lobby">
-                  <gb-field class="switch-field" label="Live lobby"><input type="checkbox" id="lobby-on" role="switch" /></gb-field>
+                  <gb-field class="switch-field" label="Live lobby"
+                    ><input type="checkbox" id="lobby-on" role="switch"
+                  /></gb-field>
                   <p id="lobby-state" role="status"></p>
                   <p id="lobby-error" role="status" hidden></p>
                 </div>
@@ -134,7 +249,10 @@
         <section class="view" id="view-match" hidden>
           <header class="view-head">
             <h1>Current match</h1>
-            <p class="muted">The newest Workshop log, read the way the ranked server reads it. Ratings are worked out only on the server, from every host's matches.</p>
+            <p class="muted">
+              The newest Workshop log, read the way the ranked server reads it. Ratings are worked
+              out only on the server, from every host's matches.
+            </p>
           </header>
           <div class="view-body">
             <div id="live-match"></div>
@@ -151,7 +269,12 @@
           <div class="view-body">
             <ul class="uploads" id="uploads"></ul>
             <p class="note bad" id="uploads-error" hidden></p>
-            <p class="note">Ranked matches are uploaded when they end, or when the log stops growing. A failed upload is retried automatically. Only matches played since you saved a token for this server are uploaded. Closing this window keeps the tool uploading from the tray; quit it there.</p>
+            <p class="note">
+              Ranked matches are uploaded when they end, or when the log stops growing. A failed
+              upload is retried automatically. Only matches played since you saved a token for this
+              server are uploaded. Closing this window keeps the tool uploading from the tray; quit
+              it there.
+            </p>
           </div>
           <div class="row pager view-foot" id="uploads-pager" hidden>
             <gb-button class="compact" id="uploads-newer">Newer</gb-button>
@@ -171,17 +294,29 @@
           <div class="view-body" id="tourneys">
             <ul class="tourneys" id="tourney-list"></ul>
             <p class="note bad" id="tourneys-error" hidden></p>
-            <p class="note">The tourney lobbies an admin assigned you, with their start in your time. "Copy tourney code" works from about an hour before the start: it's the ranked code with the lobby's tourney rule turned on (its name, label and round limit), and the rank tags of the tourney's region. Play it with the Tournament preset. When the match ends, screenshot the final standings and upload it here: an admin checks it against the match.</p>
+            <p class="note">
+              The tourney lobbies an admin assigned you, with their start in your time. "Copy
+              tourney code" works from about an hour before the start: it's the ranked code with the
+              lobby's tourney rule turned on (its name, label and round limit), and the rank tags of
+              the tourney's region. Play it with the Tournament preset. When the match ends,
+              screenshot the final standings and upload it here: an admin checks it against the
+              match.
+            </p>
             <details id="screenshot-settings">
               <summary>Screenshots folder</summary>
               <p class="path" id="screenshot-folder"></p>
               <p class="note" id="screenshot-folder-note"></p>
               <div class="row">
                 <gb-button id="screenshot-folder-choose">Choose folder…</gb-button>
-                <gb-button variant="ghost" id="screenshot-folder-reset" hidden>Use the detected folder</gb-button>
+                <gb-button variant="ghost" id="screenshot-folder-reset" hidden
+                  >Use the detected folder</gb-button
+                >
               </div>
               <p id="screenshot-folder-state" role="status" hidden></p>
-              <p class="note">Where the tool looks for your newest screenshot of the final standings. Overwatch saves screenshots to Documents\Overwatch\ScreenShots\Overwatch.</p>
+              <p class="note">
+                Where the tool looks for your newest screenshot of the final standings. Overwatch
+                saves screenshots to Documents\Overwatch\ScreenShots\Overwatch.
+              </p>
             </details>
           </div>
         </section>
@@ -200,7 +335,9 @@
 
             <div class="pane" id="pane-account">
               <div class="group" id="welcome" hidden>
-                <p class="lede">Paste the host token an admin gave you to start uploading your ranked matches.</p>
+                <p class="lede">
+                  Paste the host token an admin gave you to start uploading your ranked matches.
+                </p>
               </div>
 
               <div class="group">
@@ -209,19 +346,34 @@
                   <dt>Server</dt>
                   <dd id="server"></dd>
                   <dt>Host</dt>
-                  <dd><span id="host"></span> <gb-chip class="down" id="host-trust" hidden>Untrusted</gb-chip> <span class="status" id="token-status" role="status"></span></dd>
+                  <dd>
+                    <span id="host"></span>
+                    <gb-chip class="down" id="host-trust" hidden>Untrusted</gb-chip>
+                    <span class="status" id="token-status" role="status"></span>
+                  </dd>
                 </dl>
-                <p class="note" id="host-trust-note" hidden>An admin checks each of your matches before it counts for the ratings. Ask an admin to make you a trusted host.</p>
+                <p class="note" id="host-trust-note" hidden>
+                  An admin checks each of your matches before it counts for the ratings. Ask an
+                  admin to make you a trusted host.
+                </p>
 
                 <form id="token-form" hidden>
                   <div class="row">
-                    <gb-field label="Host token"><input id="token" type="password" autocomplete="off" spellcheck="false" /></gb-field>
+                    <gb-field label="Host token"
+                      ><input id="token" type="password" autocomplete="off" spellcheck="false"
+                    /></gb-field>
                     <gb-button variant="primary" type="submit">Check and save</gb-button>
                     <gb-button variant="ghost" id="token-cancel" hidden>Cancel</gb-button>
                   </div>
                   <details class="hint">
-                    <summary>Checked with the server, then kept on this PC. <span class="more">More</span></summary>
-                    <p>The tool checks the token with the ranked server, then keeps it on this PC, encrypted for your Windows account. It never goes in a file, a log or a diagnostics export.</p>
+                    <summary>
+                      Checked with the server, then kept on this PC. <span class="more">More</span>
+                    </summary>
+                    <p>
+                      The tool checks the token with the ranked server, then keeps it on this PC,
+                      encrypted for your Windows account. It never goes in a file, a log or a
+                      diagnostics export.
+                    </p>
                   </details>
                 </form>
 
@@ -236,11 +388,21 @@
                 <h2>Server</h2>
                 <form id="server-form">
                   <div class="row">
-                    <gb-field label="Server URL"><input id="server-url" type="text" inputmode="url" spellcheck="false" placeholder="https://…" /></gb-field>
+                    <gb-field label="Server URL"
+                      ><input
+                        id="server-url"
+                        type="text"
+                        inputmode="url"
+                        spellcheck="false"
+                        placeholder="https://…"
+                    /></gb-field>
                     <gb-button type="submit">Save</gb-button>
                   </div>
                   <p id="server-state" role="status" hidden></p>
-                  <p class="note">Leave empty for <span id="default-server"></span>. Each server keeps its own token.</p>
+                  <p class="note">
+                    Leave empty for <span id="default-server"></span>. Each server keeps its own
+                    token.
+                  </p>
                 </form>
               </div>
             </div>
@@ -254,7 +416,11 @@
                 </div>
                 <details class="hint">
                   <summary>The region you host in now. <span class="more">More</span></summary>
-                  <p>Ranked keeps EU and NA apart: switch it before you host in the other one. Your matches upload as it, the live lobby is listed in it, and the ranked code gets its rank tags. Your home region is the one an admin set for you.</p>
+                  <p>
+                    Ranked keeps EU and NA apart: switch it before you host in the other one. Your
+                    matches upload as it, the live lobby is listed in it, and the ranked code gets
+                    its rank tags. Your home region is the one an admin set for you.
+                  </p>
                 </details>
               </div>
 
@@ -262,8 +428,17 @@
                 <h2>Data center</h2>
                 <div class="data-centers" id="data-centers"></div>
                 <details class="hint">
-                  <summary>Where the ranked code puts your lobby, for each region. <span class="more">More</span></summary>
-                  <p>The ranked code and tourney codes set the lobby's data center (Lobby → Data Center Preference) to the one picked for their region, so the server matches the region's players. Importing the code into a running lobby moves it to that data center: players reconnect, so do it before the match. "Best available" leaves it to the game, which picks the best ping for you.</p>
+                  <summary>
+                    Where the ranked code puts your lobby, for each region.
+                    <span class="more">More</span>
+                  </summary>
+                  <p>
+                    The ranked code and tourney codes set the lobby's data center (Lobby → Data
+                    Center Preference) to the one picked for their region, so the server matches the
+                    region's players. Importing the code into a running lobby moves it to that data
+                    center: players reconnect, so do it before the match. "Best available" leaves it
+                    to the game, which picks the best ping for you.
+                  </p>
                 </details>
               </div>
 
@@ -273,7 +448,9 @@
                 <p class="note" id="log-folder-note"></p>
                 <div class="row">
                   <gb-button id="log-folder-choose">Choose folder…</gb-button>
-                  <gb-button variant="ghost" id="log-folder-reset" hidden>Use the detected folder</gb-button>
+                  <gb-button variant="ghost" id="log-folder-reset" hidden
+                    >Use the detected folder</gb-button
+                  >
                 </div>
                 <p id="log-folder-state" role="status" hidden></p>
               </div>
@@ -284,14 +461,27 @@
                 <h2 aria-hidden="true">Lobby name</h2>
                 <form id="lobby-form">
                   <div class="row">
-                    <gb-field class="bare" label="Lobby name"><input id="lobby-name" type="text" autocomplete="off" placeholder="Shown on the site next to your host name" /></gb-field>
+                    <gb-field class="bare" label="Lobby name"
+                      ><input
+                        id="lobby-name"
+                        type="text"
+                        autocomplete="off"
+                        placeholder="Shown on the site next to your host name"
+                    /></gb-field>
                     <gb-button type="submit">Save</gb-button>
                   </div>
                   <p id="lobby-form-state" role="status" hidden></p>
                 </form>
                 <details class="hint">
-                  <summary>Optional. The live lobby is switched on and off on Home. <span class="more">More</span></summary>
-                  <p>While a ranked match is played in your newest Workshop log, the site lists your lobby in your region with how many players are in it. It's taken off when the match ends, the log stops growing (the game closed) or you quit the tool.</p>
+                  <summary>
+                    Optional. The live lobby is switched on and off on Home.
+                    <span class="more">More</span>
+                  </summary>
+                  <p>
+                    While a ranked match is played in your newest Workshop log, the site lists your
+                    lobby in your region with how many players are in it. It's taken off when the
+                    match ends, the log stops growing (the game closed) or you quit the tool.
+                  </p>
                 </details>
               </div>
             </div>
@@ -299,12 +489,26 @@
             <div class="pane" id="pane-overlay" hidden>
               <div class="group">
                 <div class="switch-card">
-                  <gb-field class="switch-field" label="Overlay over Overwatch"><input type="checkbox" id="overlay-on" role="switch" /><gb-chip class="gold">Experimental</gb-chip></gb-field>
-                  <p class="muted">Your upload status, the lobby's ranks and the match, drawn over the game.</p>
+                  <gb-field class="switch-field" label="Overlay over Overwatch"
+                    ><input type="checkbox" id="overlay-on" role="switch" /><gb-chip class="gold"
+                      >Experimental</gb-chip
+                    ></gb-field
+                  >
+                  <p class="muted">
+                    Your upload status, the lobby's ranks and the match, drawn over the game.
+                  </p>
                 </div>
                 <details class="hint">
-                  <summary>Its own window: it never touches the game. <span class="more">More</span></summary>
-                  <p>The overlay is a separate see-through window that Windows draws over Overwatch. It lets every click through, never takes the focus, and only reads your Workshop logs and the ranked site, like the rest of the tool. It doesn't inject into the game, read its memory or send it keys. Play in borderless windowed: exclusive fullscreen hides other windows. Use the stream page below for OBS instead.</p>
+                  <summary>
+                    Its own window: it never touches the game. <span class="more">More</span>
+                  </summary>
+                  <p>
+                    The overlay is a separate see-through window that Windows draws over Overwatch.
+                    It lets every click through, never takes the focus, and only reads your Workshop
+                    logs and the ranked site, like the rest of the tool. It doesn't inject into the
+                    game, read its memory or send it keys. Play in borderless windowed: exclusive
+                    fullscreen hides other windows. Use the stream page below for OBS instead.
+                  </p>
                 </details>
                 <div class="row" id="overlay-layout-actions">
                   <gb-button id="overlay-edit">Edit layout</gb-button>
@@ -328,7 +532,9 @@
                   <input type="range" id="overlay-scale" />
                   <output id="overlay-scale-value" for="overlay-scale"></output>
                 </div>
-                <gb-field label="Only while Overwatch is in front"><input id="overlay-with-game" type="checkbox" /></gb-field>
+                <gb-field label="Only while Overwatch is in front"
+                  ><input id="overlay-with-game" type="checkbox"
+                /></gb-field>
               </div>
 
               <div class="group">
@@ -336,15 +542,26 @@
                 <div class="hotkeys" id="overlay-hotkeys"></div>
                 <p class="note bad" id="overlay-hotkey-error" hidden></p>
                 <details class="hint">
-                  <summary>Click a box, then press the keys. Backspace clears it. <span class="more">More</span></summary>
-                  <p>They work while you play, and only while the overlay is on. Windows hands them to the tool before the game sees them, so each needs Ctrl, Alt or the Windows key: pick keys you don't use in Overwatch.</p>
+                  <summary>
+                    Click a box, then press the keys. Backspace clears it.
+                    <span class="more">More</span>
+                  </summary>
+                  <p>
+                    They work while you play, and only while the overlay is on. Windows hands them
+                    to the tool before the game sees them, so each needs Ctrl, Alt or the Windows
+                    key: pick keys you don't use in Overwatch.
+                  </p>
                 </details>
               </div>
 
               <div class="group">
                 <div class="switch-card">
-                  <gb-field class="switch-field" label="Stream page for OBS"><input type="checkbox" id="stream-on" role="switch" /></gb-field>
-                  <p class="muted">The same widgets as a page on this PC: add it to OBS as a browser source.</p>
+                  <gb-field class="switch-field" label="Stream page for OBS"
+                    ><input type="checkbox" id="stream-on" role="switch"
+                  /></gb-field>
+                  <p class="muted">
+                    The same widgets as a page on this PC: add it to OBS as a browser source.
+                  </p>
                 </div>
                 <div id="stream-settings">
                   <div class="row">
@@ -353,12 +570,19 @@
                   </div>
                   <p class="note bad" id="stream-error" hidden></p>
                   <form id="stream-port-form" class="row">
-                    <gb-field class="port" label="Port"><input id="stream-port" type="number" inputmode="numeric" /></gb-field>
+                    <gb-field class="port" label="Port"
+                      ><input id="stream-port" type="number" inputmode="numeric"
+                    /></gb-field>
                     <gb-button type="submit">Save</gb-button>
                   </form>
                   <details class="hint">
                     <summary>Only this PC can open it. <span class="more">More</span></summary>
-                    <p>It's served on 127.0.0.1 only, never to your network, and never holds your host token. In OBS: Sources → Browser, the URL above, and the width and height of your canvas. It doesn't need the overlay switched on, and works with exclusive fullscreen.</p>
+                    <p>
+                      It's served on 127.0.0.1 only, never to your network, and never holds your
+                      host token. In OBS: Sources → Browser, the URL above, and the width and height
+                      of your canvas. It doesn't need the overlay switched on, and works with
+                      exclusive fullscreen.
+                    </p>
                   </details>
                   <h3>Widgets on the stream</h3>
                   <div class="widget-groups" id="stream-widgets"></div>
@@ -374,26 +598,45 @@
                   <span class="status muted" id="update-state" role="status"></span>
                 </div>
                 <details class="hint">
-                  <summary><span id="update-auto-note"></span> <span class="more">More</span></summary>
-                  <p>It installs one only when you click "Install and restart". The window closes while it installs; uploads carry on once the new version has started.</p>
+                  <summary>
+                    <span id="update-auto-note"></span> <span class="more">More</span>
+                  </summary>
+                  <p>
+                    It installs one only when you click "Install and restart". The window closes
+                    while it installs; uploads carry on once the new version has started.
+                  </p>
                 </details>
               </div>
 
               <div class="group" id="updates">
-                <gb-field label="Look for new versions by itself"><input id="update-auto" type="checkbox" /></gb-field>
+                <gb-field label="Look for new versions by itself"
+                  ><input id="update-auto" type="checkbox"
+                /></gb-field>
                 <div class="row">
-                  <gb-field class="short" label="Channel"><select id="update-channel"></select></gb-field>
+                  <gb-field class="short" label="Channel"
+                    ><select id="update-channel"></select
+                  ></gb-field>
                 </div>
                 <p id="updates-state" role="status" hidden></p>
                 <details class="hint">
-                  <summary>Stay on Stable unless an admin asks. <span class="more">More</span></summary>
-                  <p>"Stable" gets each version once it's released to everyone. "Pre-release" gets test versions too, before they are: pick it only if an admin asks you to try one. With the automatic checks off, use "Check for updates" yourself now and then.</p>
+                  <summary>
+                    Stay on Stable unless an admin asks. <span class="more">More</span>
+                  </summary>
+                  <p>
+                    "Stable" gets each version once it's released to everyone. "Pre-release" gets
+                    test versions too, before they are: pick it only if an admin asks you to try
+                    one. With the automatic checks off, use "Check for updates" yourself now and
+                    then.
+                  </p>
                 </details>
               </div>
             </div>
 
             <div class="pane" id="pane-advanced" hidden>
-              <p class="note">The defaults suit most hosts. Change these when an admin asks, or to look into a problem.</p>
+              <p class="note">
+                The defaults suit most hosts. Change these when an admin asks, or to look into a
+                problem.
+              </p>
 
               <div class="group">
                 <h2>Timing</h2>
@@ -412,39 +655,74 @@
                 <h2>Ranked code release</h2>
                 <form id="release-form">
                   <div class="row">
-                    <gb-field label="Genji Ball release"><input id="release-tag" type="text" spellcheck="false" placeholder="Latest ranked release" /></gb-field>
+                    <gb-field label="Genji Ball release"
+                      ><input
+                        id="release-tag"
+                        type="text"
+                        spellcheck="false"
+                        placeholder="Latest ranked release"
+                    /></gb-field>
                     <gb-button type="submit">Save</gb-button>
                   </div>
                   <p id="release-state" role="status" hidden></p>
                 </form>
                 <details class="hint">
-                  <summary>Its tag, like <span id="release-example"></span>. Empty: the latest. <span class="more">More</span></summary>
-                  <p>The release "Copy ranked code" builds on. Leave it empty for the latest ranked release, which suits every host unless an admin asks for another.</p>
+                  <summary>
+                    Its tag, like <span id="release-example"></span>. Empty: the latest.
+                    <span class="more">More</span>
+                  </summary>
+                  <p>
+                    The release "Copy ranked code" builds on. Leave it empty for the latest ranked
+                    release, which suits every host unless an admin asks for another.
+                  </p>
                 </details>
               </div>
 
               <div class="group" id="debug">
                 <h2>Debug</h2>
                 <div class="row">
-                  <gb-field class="short" label="Log level"><select id="log-level"></select></gb-field>
+                  <gb-field class="short" label="Log level"
+                    ><select id="log-level"></select
+                  ></gb-field>
                   <gb-button id="log-open">Open log folder</gb-button>
                 </div>
                 <details class="hint">
-                  <summary>How much the tool writes to its log. <span class="more">More</span></summary>
-                  <p>"debug" adds every token check and each answer's status; turn it on while you look into a problem.</p>
+                  <summary>
+                    How much the tool writes to its log. <span class="more">More</span>
+                  </summary>
+                  <p>
+                    "debug" adds every token check and each answer's status; turn it on while you
+                    look into a problem.
+                  </p>
                 </details>
                 <div class="row">
                   <gb-button id="diagnostics-export">Export diagnostics…</gb-button>
                 </div>
                 <p id="debug-state" role="status" hidden></p>
                 <details class="hint">
-                  <summary>One file to send with a bug report, never your token. <span class="more">More</span></summary>
-                  <p>It holds the tool's version, its settings, what was uploaded, the recent log and the names of the files in your log folder. Never your host token.</p>
+                  <summary>
+                    One file to send with a bug report, never your token.
+                    <span class="more">More</span>
+                  </summary>
+                  <p>
+                    It holds the tool's version, its settings, what was uploaded, the recent log and
+                    the names of the files in your log folder. Never your host token.
+                  </p>
                 </details>
-                <gb-field class="dry-run" label="Dry run: send nothing, only show what would be uploaded"><input id="dry-run" type="checkbox" /></gb-field>
+                <gb-field
+                  class="dry-run"
+                  label="Dry run: send nothing, only show what would be uploaded"
+                  ><input id="dry-run" type="checkbox"
+                /></gb-field>
                 <details class="hint">
-                  <summary>Logs are picked as usual, but none is sent. <span class="more">More</span></summary>
-                  <p>The debug panel lists each log with what its upload would send, and "Show match" shows it as the server will read it. They're uploaded once you turn the dry run off.</p>
+                  <summary>
+                    Logs are picked as usual, but none is sent. <span class="more">More</span>
+                  </summary>
+                  <p>
+                    The debug panel lists each log with what its upload would send, and "Show match"
+                    shows it as the server will read it. They're uploaded once you turn the dry run
+                    off.
+                  </p>
                 </details>
               </div>
 
@@ -461,7 +739,10 @@
                   <p class="path muted" id="debug-events-file"></p>
                   <ol class="events" id="debug-events"></ol>
                   <p class="note bad" id="debug-error" hidden></p>
-                  <p class="note">Read again while this panel is open. What was sent never includes your host token.</p>
+                  <p class="note">
+                    Read again while this panel is open. What was sent never includes your host
+                    token.
+                  </p>
                 </details>
               </div>
             </div>

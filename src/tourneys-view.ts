@@ -59,7 +59,7 @@ interface Candidate {
 type Line = { text: string; tone: Tone };
 
 /** How often the countdowns are written again, in milliseconds. */
-const COUNTDOWN_TICK_MS = 1000;
+const countdownTickMs = 1000;
 
 let context: () => TourneyContext;
 let status: TourneysStatus | null = null;
@@ -82,7 +82,12 @@ function showError(message: string): void {
 }
 
 /** A button that runs `action`: a lobby's main actions are primary, the `quiet` ones secondary. */
-function button(text: string, quiet: boolean, action: () => Promise<void>, onError: (m: string) => void = showError): GbButton {
+function button(
+  text: string,
+  quiet: boolean,
+  action: () => Promise<void>,
+  onError: (m: string) => void = showError,
+): GbButton {
   const found = gbButton(text, quiet ? "secondary" : "primary");
   found.disabled = context().isBusy();
   found.addEventListener("click", () => {
@@ -94,7 +99,13 @@ function button(text: string, quiet: boolean, action: () => Promise<void>, onErr
 
 /** A local date and time the host reads (`Sat 10 Oct, 19:00`). */
 function when(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return new Date(iso).toLocaleString(undefined, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 /** A countdown to `iso`, kept up to date every second. */
@@ -111,7 +122,9 @@ function describeProblem(problem: TourneyProblem): string {
     case "noToken":
       return "Save your host token to see the tourneys you host.";
     case "tokenRejected":
-      return problem.revoked ? "The server says your token was revoked." : "The server doesn't know your token.";
+      return problem.revoked
+        ? "The server says your token was revoked."
+        : "The server doesn't know your token.";
     case "failed":
       return `Couldn't check your tourneys: ${problem.message}`;
   }
@@ -138,7 +151,8 @@ export function renderTourneys(next: TourneysStatus): void {
     openShot = due.id;
     autoOpened.add(due.id);
   }
-  if (openShot !== null && !next.lobbies.some((l) => l.id === openShot && !l.verified)) openShot = null;
+  if (openShot !== null && !next.lobbies.some((l) => l.id === openShot && !l.verified))
+    openShot = null;
   draw();
   void watchNewest();
 }
@@ -166,20 +180,27 @@ function draw(): void {
   }
   const { lobbies, problem, checkedAt } = status;
   // The sidebar marks a lobby waiting for its verify screenshot.
-  markView("tourneys", lobbies.some((l) => l.needsScreenshot));
+  markView(
+    "tourneys",
+    lobbies.some((l) => l.needsScreenshot),
+  );
   let text: string;
   let tone: Line["tone"] = "muted";
   if (problem) {
     text = describeProblem(problem);
     tone = "bad";
-    if (lobbies.length && checkedAt) text += ` The list is from ${new Date(checkedAt).toLocaleTimeString()}.`;
+    if (lobbies.length && checkedAt)
+      text += ` The list is from ${new Date(checkedAt).toLocaleTimeString()}.`;
   } else if (!checkedAt) {
     text = "Checking…";
   } else if (!lobbies.length) {
-    text = "You aren't assigned to a tourney lobby. When an admin assigns you one, it shows here with its start time and code.";
+    text =
+      "You aren't assigned to a tourney lobby. When an admin assigns you one, it shows here with its start time and code.";
   } else {
     const due = lobbies.filter((l) => l.needsScreenshot).length;
-    text = due ? `${due === 1 ? "A lobby needs" : `${due} lobbies need`} your verify screenshot.` : `You host ${lobbies.length === 1 ? "1 tourney lobby" : `${lobbies.length} tourney lobbies`}.`;
+    text = due
+      ? `${due === 1 ? "A lobby needs" : `${due} lobbies need`} your verify screenshot.`
+      : `You host ${lobbies.length === 1 ? "1 tourney lobby" : `${lobbies.length} tourney lobbies`}.`;
     tone = due ? "bad" : "muted";
   }
   line.textContent = text;
@@ -193,7 +214,11 @@ function lobbyItem(lobby: LobbyView, now: Date): HTMLLIElement {
   const ctx = context();
   const item = node("li");
   const head = node("div", "", "headline");
-  head.append(node("b", lobby.tourney.name), node("span", lobby.label), gbChip(lobby.region.toUpperCase()));
+  head.append(
+    node("b", lobby.tourney.name),
+    node("span", lobby.label),
+    gbChip(lobby.region.toUpperCase()),
+  );
   if (lobby.tourney.status === "live") head.append(gbChip("Live", "down"));
   if (lobby.tourney.status === "cancelled") head.append(gbChip("Cancelled"));
   item.append(head);
@@ -220,12 +245,21 @@ function lobbyItem(lobby: LobbyView, now: Date): HTMLLIElement {
   drawnStates.set(lobby.id, state.kind);
   if (state.kind !== "closed") {
     const row = node("div", "", "row");
-    const copy = button("Copy tourney code", false, () => copyCode(lobby), (m) => setCodeLine(lobby.id, { text: m, tone: "bad" }));
+    const copy = button(
+      "Copy tourney code",
+      false,
+      () => copyCode(lobby),
+      (m) => setCodeLine(lobby.id, { text: m, tone: "bad" }),
+    );
     off(copy, state.kind !== "open");
     row.append(copy);
     if (state.kind === "opens") {
       const note = node("span", "", "muted");
-      note.append(`Available from ${when(state.at.toISOString())} (`, until(state.at.toISOString()), ")");
+      note.append(
+        `Available from ${when(state.at.toISOString())} (`,
+        until(state.at.toISOString()),
+        ")",
+      );
       row.append(note);
     }
     item.append(row);
@@ -254,12 +288,17 @@ async function copyCode(lobby: LobbyView): Promise<void> {
   setCodeLine(lobby.id, { text: "Building the code…", tone: "muted" });
   const built = await invoke<TourneyCode>("build_tourney_code", { lobbyId: lobby.id });
   if (built.serverUrl !== context().serverUrl) {
-    setCodeLine(lobby.id, { text: "The server changed while the code was built. Click again for this server's.", tone: "bad" });
+    setCodeLine(lobby.id, {
+      text: "The server changed while the code was built. Click again for this server's.",
+      tone: "bad",
+    });
     return;
   }
   await copyBuilt(built.code);
   const v = built.values;
-  const skipped = built.skippedNames ? `, ${built.skippedNames} names left out (the Workshop can't show them)` : "";
+  const skipped = built.skippedNames
+    ? `, ${built.skippedNames} names left out (the Workshop can't show them)`
+    : "";
   setCodeLine(lobby.id, {
     text: `Copied. ${v.name}, ${v.label}: ${v.roundLimit} rounds, lobby key ${v.lobbyKey}. Genji Ball ${built.release} with ${ctx.regionLabel(built.region)}'s rank tags (top ${built.top}, ${built.names} more${skipped})${built.dataCenter ? `, the lobby on ${built.dataCenter}` : ""}. Import it, then set the preset (Workshop settings, 00 - Preset) to Tournament.`,
     tone: "good",
@@ -275,19 +314,28 @@ function screenshotBlock(lobby: LobbyView): HTMLElement[] {
   const isOpen = openShot === lobby.id;
   const row = node("div", "", "row");
   row.append(
-    button(isOpen ? "Close" : lobby.screenshot ? "Replace screenshot" : "Add screenshot", true, async () => {
-      openShot = isOpen ? null : lobby.id;
-      draw();
-      await watchNewest();
-    }),
+    button(
+      isOpen ? "Close" : lobby.screenshot ? "Replace screenshot" : "Add screenshot",
+      true,
+      async () => {
+        openShot = isOpen ? null : lobby.id;
+        draw();
+        await watchNewest();
+      },
+    ),
   );
   if (lobby.screenshot) {
     row.append(
-      button("Delete screenshot", true, async () => {
-        const next = await invoke<TourneysStatus>("delete_screenshot", { lobbyId: lobby.id });
-        shotLines.set(lobby.id, { text: "Deleted.", tone: "muted" });
-        renderTourneys(next);
-      }, (m) => setShotLine(lobby.id, { text: m, tone: "bad" })),
+      button(
+        "Delete screenshot",
+        true,
+        async () => {
+          const next = await invoke<TourneysStatus>("delete_screenshot", { lobbyId: lobby.id });
+          shotLines.set(lobby.id, { text: "Deleted.", tone: "muted" });
+          renderTourneys(next);
+        },
+        (m) => setShotLine(lobby.id, { text: m, tone: "bad" }),
+      ),
     );
   }
   parts.push(row);
@@ -312,29 +360,63 @@ function shotPanel(lobby: LobbyView): HTMLElement {
     img.alt = "The screenshot to upload";
     preview.append(img);
   } else {
-    preview.append(node("span", "No image yet. Take the screenshot while the final standings are on screen.", "muted"));
+    preview.append(
+      node(
+        "span",
+        "No image yet. Take the screenshot while the final standings are on screen.",
+        "muted",
+      ),
+    );
   }
   panel.append(preview);
   if (candidate) {
     panel.append(node("p", candidate.caption, "muted"));
     if (candidate.newest && takenBeforeStart(candidate.newest.takenAt, lobby.tourney.startsAt)) {
-      panel.append(node("p", "This screenshot was taken before the tourney started: check it's this lobby's final standings.", "warn"));
+      panel.append(
+        node(
+          "p",
+          "This screenshot was taken before the tourney started: check it's this lobby's final standings.",
+          "warn",
+        ),
+      );
     }
   }
   const row = node("div", "", "row");
   const fail = (m: string) => setShotLine(lobby.id, { text: m, tone: "bad" });
   row.append(
     button("Use newest screenshot", true, () => useNewest(lobby.id, true), fail),
-    button("Choose image…", true, async () => {
-      const path = await open({ multiple: false, directory: false, defaultPath: context().screenshotFolder ?? undefined, title: "Verify screenshot", filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }] });
-      if (typeof path === "string") await usePath(lobby.id, path, `Chosen: ${path}`);
-    }, fail),
+    button(
+      "Choose image…",
+      true,
+      async () => {
+        const path = await open({
+          multiple: false,
+          directory: false,
+          defaultPath: context().screenshotFolder ?? undefined,
+          title: "Verify screenshot",
+          filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }],
+        });
+        if (typeof path === "string") await usePath(lobby.id, path, `Chosen: ${path}`);
+      },
+      fail,
+    ),
   );
-  const upload = button(lobby.screenshot ? "Upload, replacing the one there" : "Upload", false, () => uploadShot(lobby), fail);
+  const upload = button(
+    lobby.screenshot ? "Upload, replacing the one there" : "Upload",
+    false,
+    () => uploadShot(lobby),
+    fail,
+  );
   off(upload, !candidate);
   row.append(upload);
   panel.append(row);
-  panel.append(node("p", "Or drop an image on this window, or paste one (Ctrl+V), from any folder or capture tool. PNG, JPEG or WebP.", "note"));
+  panel.append(
+    node(
+      "p",
+      "Or drop an image on this window, or paste one (Ctrl+V), from any folder or capture tool. PNG, JPEG or WebP.",
+      "note",
+    ),
+  );
   return panel;
 }
 
@@ -345,17 +427,29 @@ function dropCandidate(id: number): void {
 }
 
 /** Makes `bytes` the lobby's image to upload, if the server would take it. */
-function setCandidate(id: number, bytes: Uint8Array, caption: string, newest: ScreenshotFile | null): void {
+function setCandidate(
+  id: number,
+  bytes: Uint8Array,
+  caption: string,
+  newest: ScreenshotFile | null,
+): void {
   const checked = checkScreenshot(bytes, context().screenshotMaxBytes);
   if (!checked.ok) throw new Error(checked.error);
   dropCandidate(id);
-  const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: checked.type }));
+  const url = URL.createObjectURL(
+    new Blob([bytes as Uint8Array<ArrayBuffer>], { type: checked.type }),
+  );
   candidates.set(id, { bytes, type: checked.type, url, caption, newest });
   shotLines.delete(id);
   draw();
 }
 
-async function usePath(id: number, path: string, caption: string, newest: ScreenshotFile | null = null): Promise<void> {
+async function usePath(
+  id: number,
+  path: string,
+  caption: string,
+  newest: ScreenshotFile | null = null,
+): Promise<void> {
   const bytes = new Uint8Array(await invoke<ArrayBuffer>("read_screenshot", { path }));
   setCandidate(id, bytes, caption, newest);
 }
@@ -368,8 +462,14 @@ async function useNewest(id: number, asked: boolean): Promise<void> {
     return;
   }
   const current = candidates.get(id)?.newest;
-  if (!asked && current && current.path === newest.path && current.takenAt === newest.takenAt) return;
-  await usePath(id, newest.path, `Newest in your screenshots folder: ${newest.name}, taken ${new Date(newest.takenAt).toLocaleString()}`, newest);
+  if (!asked && current && current.path === newest.path && current.takenAt === newest.takenAt)
+    return;
+  await usePath(
+    id,
+    newest.path,
+    `Newest in your screenshots folder: ${newest.name}, taken ${new Date(newest.takenAt).toLocaleString()}`,
+    newest,
+  );
 }
 
 let watching = false;
@@ -403,10 +503,15 @@ async function uploadShot(lobby: LobbyView): Promise<void> {
   const candidate = candidates.get(lobby.id);
   if (!candidate) throw new Error("Pick an image first");
   setShotLine(lobby.id, { text: "Uploading…", tone: "muted" });
-  const next = await invoke<TourneysStatus>("upload_screenshot", candidate.bytes, { headers: { "lobby-id": String(lobby.id) } });
+  const next = await invoke<TourneysStatus>("upload_screenshot", candidate.bytes, {
+    headers: { "lobby-id": String(lobby.id) },
+  });
   dropCandidate(lobby.id);
   openShot = null;
-  shotLines.set(lobby.id, { text: "Uploaded. An admin checks it against the match.", tone: "good" });
+  shotLines.set(lobby.id, {
+    text: "Uploaded. An admin checks it against the match.",
+    tone: "good",
+  });
   renderTourneys(next);
 }
 
@@ -433,7 +538,10 @@ export async function setupTourneys(get: () => TourneyContext): Promise<void> {
   context = get;
   el("tourneys-check").addEventListener("click", () => {
     showError("");
-    void context().busy(async () => renderTourneys(await invoke<TourneysStatus>("check_tourneys")), showError);
+    void context().busy(
+      async () => renderTourneys(await invoke<TourneysStatus>("check_tourneys")),
+      showError,
+    );
   });
 
   // Tauri hands a dropped file over as its path (the page gets no file).
@@ -449,7 +557,9 @@ export async function setupTourneys(get: () => TourneyContext): Promise<void> {
     const file = [...(event.clipboardData?.files ?? [])].find((f) => f.type.startsWith("image/"));
     if (!file) return;
     event.preventDefault();
-    takeImage(async (id) => setCandidate(id, new Uint8Array(await file.arrayBuffer()), "Pasted from the clipboard", null));
+    takeImage(async (id) =>
+      setCandidate(id, new Uint8Array(await file.arrayBuffer()), "Pasted from the clipboard", null),
+    );
   });
 
   setInterval(() => {
@@ -458,6 +568,7 @@ export async function setupTourneys(get: () => TourneyContext): Promise<void> {
       span.textContent = countdown(new Date(span.dataset.until ?? "").getTime() - now);
     });
     // A code window opened (or a start passed): draw the buttons again.
-    if (status?.lobbies.some((l) => drawnStates.get(l.id) !== codeState(l, new Date(now)).kind)) draw();
-  }, COUNTDOWN_TICK_MS);
+    if (status?.lobbies.some((l) => drawnStates.get(l.id) !== codeState(l, new Date(now)).kind))
+      draw();
+  }, countdownTickMs);
 }

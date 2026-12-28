@@ -60,19 +60,41 @@ export function renderHome(): void {
   if (!state.hasToken) {
     setTitlebarState("Not set up", "warn");
     const folder = state.logFolder;
-    el("setup-folder-state").textContent = !folder ? "No Documents folder found: choose it." : folder.exists ? "Found." : "Not there yet: it appears once the game writes a log, or choose it.";
+    el("setup-folder-state").textContent = !folder
+      ? "No Documents folder found: choose it."
+      : folder.exists
+        ? "Found."
+        : "Not there yet: it appears once the game writes a log, or choose it.";
     el("setup-folder").classList.toggle("done", Boolean(folder?.exists));
     return;
   }
 
   const head = headline(state, state.serverName);
   // A match being played: the status dots pulse.
-  const playing = matchInProgress(state.lobbyLive, liveFile?.writtenAt ?? null, state.quietSecs, Date.now());
-  setTitlebarState(head.tone === "bad" ? "Paused" : state.dryRun ? "Dry run" : head.tone === "warn" ? "Retrying" : head.tone === "neutral" ? "No log yet" : state.serverName, head.tone, playing);
+  const playing = matchInProgress(
+    state.lobbyLive,
+    liveFile?.writtenAt ?? null,
+    state.quietSecs,
+    Date.now(),
+  );
+  setTitlebarState(
+    head.tone === "bad"
+      ? "Paused"
+      : state.dryRun
+        ? "Dry run"
+        : head.tone === "warn"
+          ? "Retrying"
+          : head.tone === "neutral"
+            ? "No log yet"
+            : state.serverName,
+    head.tone,
+    playing,
+  );
   el("home-status").dataset.tone = head.tone;
   el("home-status").classList.toggle("playing", playing);
   el("home-headline").textContent = head.text;
-  el("home-detail").textContent = playing && head.tone === "good" ? "A ranked match is being played." : head.detail;
+  el("home-detail").textContent =
+    playing && head.tone === "good" ? "A ranked match is being played." : head.detail;
   el("home-host").textContent = state.host?.name ?? "Not known yet";
   el("home-host-trust").hidden = !state.host?.untrusted;
   const token = el("home-token");
@@ -100,7 +122,11 @@ export function renderHome(): void {
     last.replaceChildren(node("span", "Nothing uploaded to this server yet.", "muted"));
   } else {
     const { file, when, text, tone } = state.lastUpload;
-    last.replaceChildren(node("span", file, "path"), node("span", when, "muted"), node("span", text, tone));
+    last.replaceChildren(
+      node("span", file, "path"),
+      node("span", when, "muted"),
+      node("span", text, tone),
+    );
   }
   const upload = state.lastUpload ? `${state.lastUpload.file}|${state.lastUpload.when}` : "";
   if (shownUpload !== undefined && upload && upload !== shownUpload) flash(last);

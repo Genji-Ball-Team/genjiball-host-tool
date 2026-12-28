@@ -45,7 +45,11 @@ export interface LobbyView {
 }
 
 /** Mirrors `TourneyProblem` in src-tauri/src/tourneys.rs. */
-export type TourneyProblem = { kind: "settings" } | { kind: "noToken" } | { kind: "tokenRejected"; revoked: boolean } | { kind: "failed"; message: string };
+export type TourneyProblem =
+  | { kind: "settings" }
+  | { kind: "noToken" }
+  | { kind: "tokenRejected"; revoked: boolean }
+  | { kind: "failed"; message: string };
 
 /** Mirrors `TourneysStatus` in src-tauri/src/tourneys.rs: what `get_tourneys` returns. */
 export interface TourneysStatus {
@@ -83,7 +87,11 @@ export interface ScreenshotFile {
 
 /** Whether a lobby is over for its host, apart from its screenshot (`tourney::is_done` in Rust). */
 export function isDone(lobby: LobbyView): boolean {
-  return lobby.matchId !== null || lobby.tourney.status === "done" || lobby.tourney.status === "cancelled";
+  return (
+    lobby.matchId !== null ||
+    lobby.tourney.status === "done" ||
+    lobby.tourney.status === "cancelled"
+  );
 }
 
 export type CodeState = { kind: "open" } | { kind: "opens"; at: Date } | { kind: "closed" };
@@ -96,7 +104,8 @@ export function codeState(lobby: LobbyView, now: Date): CodeState {
   if (isDone(lobby)) return { kind: "closed" };
   if (lobby.code) return { kind: "open" };
   const from = lobby.codeFrom ? new Date(lobby.codeFrom) : null;
-  if (from && !Number.isNaN(from.getTime()) && from.getTime() > now.getTime()) return { kind: "opens", at: from };
+  if (from && !Number.isNaN(from.getTime()) && from.getTime() > now.getTime())
+    return { kind: "opens", at: from };
   return from ? { kind: "open" } : { kind: "closed" };
 }
 
@@ -138,7 +147,11 @@ export type ScreenshotCheck = { ok: true; type: string } | { ok: false; error: s
 /** Whether the server will take these bytes as a verify screenshot (at most `maxBytes`), as Rust checks again. */
 export function checkScreenshot(bytes: Uint8Array, maxBytes: number): ScreenshotCheck {
   if (!bytes.length) return { ok: false, error: "The image is empty" };
-  if (bytes.length > maxBytes) return { ok: false, error: `The image is over the server's ${Math.floor(maxBytes / (1024 * 1024))} MB limit` };
+  if (bytes.length > maxBytes)
+    return {
+      ok: false,
+      error: `The image is over the server's ${Math.floor(maxBytes / (1024 * 1024))} MB limit`,
+    };
   const type = imageType(bytes);
   return type ? { ok: true, type } : { ok: false, error: "That isn't a PNG, JPEG or WebP image" };
 }
@@ -149,9 +162,15 @@ export function takenBeforeStart(takenAt: string, startsAt: string): boolean {
 }
 
 /** Where the lobby's verify screenshot stands, for its line. `null`: nothing to say yet. */
-export function screenshotState(lobby: LobbyView): { text: string; tone: "good" | "bad" | "muted" } | null {
+export function screenshotState(
+  lobby: LobbyView,
+): { text: string; tone: "good" | "bad" | "muted" } | null {
   if (lobby.verified) return { text: "Screenshot verified by an admin.", tone: "good" };
-  if (lobby.screenshot) return { text: "Screenshot uploaded. An admin checks it against the match; you can replace or delete it until then.", tone: "muted" };
+  if (lobby.screenshot)
+    return {
+      text: "Screenshot uploaded. An admin checks it against the match; you can replace or delete it until then.",
+      tone: "muted",
+    };
   if (lobby.needsScreenshot) {
     const expired = lobby.screenshotExpired ? " The one uploaded before has expired." : "";
     return { text: `Upload your screenshot of the final standings.${expired}`, tone: "bad" };

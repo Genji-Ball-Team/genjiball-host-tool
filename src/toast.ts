@@ -13,6 +13,8 @@ export function toast(text: string, detail = "", kind: "success" | "error" = "su
   item.append(node("b", text));
   // The space keeps the two apart in what screen readers hear (`GbToast.message`).
   if (detail) item.append(" ", node("span", detail, "toast-detail"));
-  const region = document.querySelector("gb-toast-region") ?? document.body.appendChild(document.createElement("gb-toast-region"));
+  const region =
+    document.querySelector("gb-toast-region") ??
+    document.body.appendChild(document.createElement("gb-toast-region"));
   region.append(item);
 }

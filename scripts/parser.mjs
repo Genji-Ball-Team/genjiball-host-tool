@@ -10,7 +10,8 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
-const SOURCE = "https://raw.githubusercontent.com/Genji-Ball-Team/genjiball-ranked/main/src/parser/";
+const SOURCE =
+  "https://raw.githubusercontent.com/Genji-Ball-Team/genjiball-ranked/main/src/parser/";
 const FILES = ["parse.ts", "types.ts"];
 const TARGET = new URL("../src/parser/", import.meta.url);
 /** How long GitHub may take to answer, in milliseconds. */
@@ -24,9 +25,15 @@ async function upstream(file) {
   try {
     response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch (error) {
-    throw new Error(`Couldn't fetch ${url} (${error.cause?.message ?? error.message}). The parser check needs the network: try again once you're online.`, { cause: error });
+    throw new Error(
+      `Couldn't fetch ${url} (${error.cause?.message ?? error.message}). The parser check needs the network: try again once you're online.`,
+      { cause: error },
+    );
   }
-  if (!response.ok) throw new Error(`Couldn't fetch ${url}: GitHub answered ${response.status} ${response.statusText}.`);
+  if (!response.ok)
+    throw new Error(
+      `Couldn't fetch ${url}: GitHub answered ${response.status} ${response.statusText}.`,
+    );
   return response.text();
 }
 

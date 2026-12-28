@@ -51,7 +51,15 @@ export interface HostView {
     file: string;
     at: string | null;
     answer:
-      | { kind: "answered"; result: string; matches: { matchKey: string | null; status: string; rejection: { code: string; message: string } | null }[] }
+      | {
+          kind: "answered";
+          result: string;
+          matches: {
+            matchKey: string | null;
+            status: string;
+            rejection: { code: string; message: string } | null;
+          }[];
+        }
       | { kind: "refused"; error: string; message: string }
       | null;
     queued: { kind: "playing" } | { kind: "due" } | { kind: "failed"; error: string } | null;
@@ -89,7 +97,14 @@ export interface MatchResult {
   playedAt: string | null;
   rounds: number;
   ratedRounds: number;
-  players: { name: string; roundWins: number | null; kills: number | null; place: number | null; ratingBefore: number | null; ratingAfter: number | null }[];
+  players: {
+    name: string;
+    roundWins: number | null;
+    kills: number | null;
+    place: number | null;
+    ratingBefore: number | null;
+    ratingAfter: number | null;
+  }[];
 }
 
 /** Mirrors `FeedRequest` in src-tauri/src/overlay.rs. */
@@ -102,7 +117,10 @@ export interface FeedRequest {
 export interface Source {
   read(request: FeedRequest): Promise<Feed>;
   /** The overlay window only: the stream page can't change anything. */
-  saveLayout?(layout: Record<string, [number, number]>, sizes: Record<string, number>): Promise<void>;
+  saveLayout?(
+    layout: Record<string, [number, number]>,
+    sizes: Record<string, number>,
+  ): Promise<void>;
   /** Switches one widget off: "Hide this widget". */
   hideWidget?(key: string): Promise<void>;
   setEditing?(on: boolean): Promise<void>;
@@ -161,7 +179,9 @@ export async function tauriSource(): Promise<Source> {
 export function httpSource(base: string): Source {
   return {
     read: async (request) => {
-      const response = await fetch(new URL(`feed?${feedQuery(request)}`, base), { cache: "no-store" });
+      const response = await fetch(new URL(`feed?${feedQuery(request)}`, base), {
+        cache: "no-store",
+      });
       if (!response.ok) throw new Error(`The host tool answered ${response.status}`);
       return (await response.json()) as Feed;
     },

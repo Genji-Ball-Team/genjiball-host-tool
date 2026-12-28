@@ -91,7 +91,7 @@ export interface ParsedRound {
   /** Listed players who left during the round. They are dropped from the finishing order. */
   leftIds: number[];
   /**
-   * Host ids dropped from the round because the host was AFK (`X-Host-Afk`, src/upload/hostAfk.ts),
+   * Host ids dropped from the round because the host was AFK (`X-Host-Afk`, src/upload/host-afk.ts),
    * like leavers. Always empty from the parser: the log doesn't say.
    */
   afkIds: number[];

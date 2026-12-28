@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { checkScreenshot, codeState, countdown, imageType, regionWarning, screenshotState, takenBeforeStart, type LobbyView } from "../src/tourney-model";
+import {
+  checkScreenshot,
+  codeState,
+  countdown,
+  imageType,
+  regionWarning,
+  screenshotState,
+  takenBeforeStart,
+  type LobbyView,
+} from "../src/tourney-model";
 
 /** The lobby of genjiball-ranked `docs/api.md`'s example, before its code window. */
 function lobby(change: Partial<LobbyView> = {}): LobbyView {
@@ -8,7 +17,13 @@ function lobby(change: Partial<LobbyView> = {}): LobbyView {
     label: "Lobby 1/2",
     region: "eu",
     roundLimit: 30,
-    tourney: { id: 3, name: "October Cup", region: "eu", startsAt: "2026-10-10T17:00:00Z", status: "scheduled" },
+    tourney: {
+      id: 3,
+      name: "October Cup",
+      region: "eu",
+      startsAt: "2026-10-10T17:00:00Z",
+      status: "scheduled",
+    },
     matchId: null,
     screenshot: null,
     screenshotExpired: false,
@@ -22,22 +37,34 @@ function lobby(change: Partial<LobbyView> = {}): LobbyView {
   };
 }
 
-const values = { lobbyKey: "482913507226", roundLimit: 30, name: "October Cup", label: "Lobby 1/2" };
+const values = {
+  lobbyKey: "482913507226",
+  roundLimit: 30,
+  name: "October Cup",
+  label: "Lobby 1/2",
+};
 
 describe("codeState", () => {
   it("says when the code window opens", () => {
-    expect(codeState(lobby(), new Date("2026-10-10T15:00:00Z"))).toEqual({ kind: "opens", at: new Date("2026-10-10T16:00:00Z") });
+    expect(codeState(lobby(), new Date("2026-10-10T15:00:00Z"))).toEqual({
+      kind: "opens",
+      at: new Date("2026-10-10T16:00:00Z"),
+    });
   });
 
   it("is open while the server gives the values, or once the window has opened since the list was read", () => {
-    expect(codeState(lobby({ code: values }), new Date("2026-10-10T15:00:00Z"))).toEqual({ kind: "open" });
+    expect(codeState(lobby({ code: values }), new Date("2026-10-10T15:00:00Z"))).toEqual({
+      kind: "open",
+    });
     expect(codeState(lobby(), new Date("2026-10-10T16:00:01Z"))).toEqual({ kind: "open" });
   });
 
   it("is closed once the lobby is done", () => {
     const now = new Date("2026-10-10T16:30:00Z");
     expect(codeState(lobby({ code: values, matchId: 812 }), now)).toEqual({ kind: "closed" });
-    expect(codeState(lobby({ tourney: { ...lobby().tourney, status: "cancelled" } }), now)).toEqual({ kind: "closed" });
+    expect(codeState(lobby({ tourney: { ...lobby().tourney, status: "cancelled" } }), now)).toEqual(
+      { kind: "closed" },
+    );
     expect(codeState(lobby({ codeFrom: null }), now)).toEqual({ kind: "closed" });
   });
 });
@@ -90,8 +117,14 @@ describe("checkScreenshot", () => {
   it("says why it won't", () => {
     const tooBig = new Uint8Array(max + 1);
     tooBig.set(png);
-    expect(checkScreenshot(tooBig, max)).toEqual({ ok: false, error: "The image is over the server's 8 MB limit" });
-    expect(checkScreenshot(new Uint8Array(), max)).toEqual({ ok: false, error: "The image is empty" });
+    expect(checkScreenshot(tooBig, max)).toEqual({
+      ok: false,
+      error: "The image is over the server's 8 MB limit",
+    });
+    expect(checkScreenshot(new Uint8Array(), max)).toEqual({
+      ok: false,
+      error: "The image is empty",
+    });
     expect(checkScreenshot(new TextEncoder().encode("<html>"), max).ok).toBe(false);
   });
 });
@@ -107,8 +140,14 @@ describe("screenshotState", () => {
   it("asks for the screenshot once the match is uploaded, until an admin verified it", () => {
     expect(screenshotState(lobby())).toBeNull();
     expect(screenshotState(lobby({ matchId: 812, needsScreenshot: true }))?.tone).toBe("bad");
-    expect(screenshotState(lobby({ needsScreenshot: true, screenshotExpired: true }))?.text).toContain("expired");
-    expect(screenshotState(lobby({ matchId: 812, screenshot: "/api/screenshots/a" }))?.tone).toBe("muted");
-    expect(screenshotState(lobby({ matchId: 812, screenshot: "/api/screenshots/a", verified: true }))).toEqual({ text: "Screenshot verified by an admin.", tone: "good" });
+    expect(
+      screenshotState(lobby({ needsScreenshot: true, screenshotExpired: true }))?.text,
+    ).toContain("expired");
+    expect(screenshotState(lobby({ matchId: 812, screenshot: "/api/screenshots/a" }))?.tone).toBe(
+      "muted",
+    );
+    expect(
+      screenshotState(lobby({ matchId: 812, screenshot: "/api/screenshots/a", verified: true })),
+    ).toEqual({ text: "Screenshot verified by an admin.", tone: "good" });
   });
 });

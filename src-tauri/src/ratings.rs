@@ -120,9 +120,12 @@ impl Ratings {
             .collect()
     }
 
-    /// A match's result as last read, `None` while it isn't (or isn't public yet).
-    pub fn match_result(&self, id: i64) -> Option<MatchResult> {
+    /// A match's result as last read in `scope`, `None` while it isn't (or isn't public yet).
+    pub fn match_result(&self, scope: &Scope, id: i64) -> Option<MatchResult> {
         let inner = self.inner.lock().unwrap();
+        if inner.scope.as_ref() != Some(scope) {
+            return None;
+        }
         inner.matches.get(&id).and_then(|(_, m)| m.clone())
     }
 
@@ -181,10 +184,14 @@ impl Ratings {
         jobs
     }
 
-    /// The leaderboard pages read for `scope`.
+    /// The leaderboard pages read for `scope`. Keeps the first (highest-ranked) entry if two
+    /// players share a display name.
     pub fn board_read(&self, scope: &Scope, players: Vec<Standing>, now: Instant) {
         self.done(scope, &Job::Leaderboard, |inner| {
-            let board = players.into_iter().map(|s| (key(&s.name), s)).collect();
+            let mut board = HashMap::with_capacity(players.len());
+            for s in players {
+                board.entry(key(&s.name)).or_insert(s);
+            }
             inner.board = Some((now, board));
         });
     }
@@ -198,13 +205,21 @@ impl Ratings {
                 key(&f.standing.name) == k || f.matched_alias.as_deref().map(key) == Some(k.clone())
             })
             .map(|f| f.standing);
-        self.done(scope, &Job::Search(name.to_string()), |inner| {
-            inner.searched.insert(k.clone(), (now, player));
+        self.done(scope, &Job::Search(k.clone()), |inner| {
+            evict_oldest(
+                &mut inner.searched,
+                config::RATINGS_CACHE_MAX_ENTRIES,
+                |v| v.0,
+            );
+            inner.searched.insert(k, (now, player));
         });
     }
 
     pub fn match_read(&self, scope: &Scope, id: i64, result: Option<MatchResult>, now: Instant) {
         self.done(scope, &Job::Match(id), |inner| {
+            evict_oldest(&mut inner.matches, config::RATINGS_CACHE_MAX_ENTRIES, |v| {
+                v.0
+            });
             inner.matches.insert(id, (now, result));
         });
     }
@@ -212,6 +227,11 @@ impl Ratings {
     /// A request failed: tried again after a while.
     pub fn failed(&self, scope: &Scope, job: &Job, now: Instant) {
         self.done(scope, job, |inner| {
+            evict_oldest(
+                &mut inner.failed,
+                config::RATINGS_CACHE_MAX_ENTRIES,
+                |&at| at,
+            );
             inner.failed.insert(job.clone(), now);
         });
     }
@@ -236,6 +256,22 @@ impl Inner {
                 scope: Some(scope.clone()),
                 ..Inner::default()
             };
+        }
+    }
+}
+
+/// Drops the oldest entry when `map` is already at `max` entries, keeping cache memory bounded.
+fn evict_oldest<K, V>(map: &mut HashMap<K, V>, max: usize, time: impl Fn(&V) -> Instant)
+where
+    K: Eq + std::hash::Hash + Clone,
+{
+    if map.len() >= max {
+        if let Some(oldest) = map
+            .iter()
+            .min_by_key(|(_, v)| time(v))
+            .map(|(k, _)| k.clone())
+        {
+            map.remove(&oldest);
         }
     }
 }
@@ -400,7 +436,7 @@ mod tests {
             players: vec![player(after)],
         };
         ratings.match_read(&scope(), 12, Some(result(None)), later);
-        assert!(!ratings.match_result(12).unwrap().rated());
+        assert!(!ratings.match_result(&scope(), 12).unwrap().rated());
         let much_later = later + Duration::from_secs(config::MATCH_RATINGS_RETRY_SECS + 1);
         assert_eq!(
             ratings.jobs(&scope(), &[], &[12], much_later),
@@ -465,5 +501,51 @@ mod tests {
             ratings.jobs(&scope(), &lobby, &[], later),
             [Job::Leaderboard]
         );
+    }
+
+    #[test]
+    fn keeps_highest_ranked_duplicate_name_and_scopes_match_results() {
+        let ratings = Ratings::default();
+        let now = Instant::now();
+        let eu = scope();
+        let na: Scope = ("https://genjiball.us".into(), Some("na".into()));
+        ratings.jobs(&eu, &names(&["Dup"]), &[], now);
+        ratings.board_read(
+            &eu,
+            vec![standing("Dup", 2100.0), standing("dup", 1300.0)],
+            now,
+        );
+        assert_eq!(
+            ratings.players(&eu, &names(&["Dup"]))[0]
+                .standing
+                .as_ref()
+                .unwrap()
+                .rating,
+            Some(2100.0)
+        );
+        // Mixed-case searched clears the lowercased running job.
+        ratings.jobs(&eu, &names(&["MixedCase"]), &[], now);
+        ratings.searched(&eu, "MixedCase", vec![], now);
+        assert!(!ratings
+            .inner
+            .lock()
+            .unwrap()
+            .running
+            .contains(&Job::Search("mixedcase".into())));
+        // Match result respects scope.
+        ratings.match_read(
+            &eu,
+            7,
+            Some(MatchResult {
+                id: 7,
+                played_at: None,
+                rounds: 1,
+                rated_rounds: 1,
+                players: vec![],
+            }),
+            now,
+        );
+        assert!(ratings.match_result(&eu, 7).is_some());
+        assert!(ratings.match_result(&na, 7).is_none());
     }
 }

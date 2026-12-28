@@ -93,6 +93,7 @@ function render(): void {
       widgets.delete(key);
     }
   }
+  const dockIndex = new Map<HTMLElement, number>();
   for (const key of feed.widgets) {
     let drawn = draw(key, model);
     if (!drawn && editing) drawn = draw(key, sample);
@@ -108,7 +109,7 @@ function render(): void {
       }
     }
     size(widget, key);
-    place(slot, key, layoutNow()[key]);
+    place(slot, key, layoutNow()[key], dockIndex);
   }
 }
 
@@ -135,7 +136,12 @@ function size(widget: Widget, key: string): void {
 }
 
 /** In its dock, in the order the widgets are listed, or where the host dragged it. */
-function place(slot: HTMLElement, key: string, at: [number, number] | undefined): void {
+function place(
+  slot: HTMLElement,
+  key: string,
+  at: [number, number] | undefined,
+  dockIndex?: Map<HTMLElement, number>,
+): void {
   if (at) {
     if (slot.parentElement !== free) free.append(slot);
     slot.style.left = `${at[0] * 100}%`;
@@ -143,7 +149,12 @@ function place(slot: HTMLElement, key: string, at: [number, number] | undefined)
   } else {
     slot.style.left = slot.style.top = "";
     const dock = columns[docks[key] ?? "left"];
-    if (slot.parentElement !== dock || dock.lastElementChild !== slot) dock.append(slot);
+    const index = dockIndex?.get(dock) ?? dock.children.length;
+    if (dockIndex) dockIndex.set(dock, index + 1);
+    // Only move the node when its parent or position actually differs so CSS animations keep running.
+    if (slot.parentElement !== dock || dock.children[index] !== slot) {
+      dock.insertBefore(slot, dock.children[index] ?? null);
+    }
   }
 }
 
@@ -153,8 +164,12 @@ function toolbar(editing: boolean): void {
     bar?.remove();
     return;
   }
-  if (bar) return;
-  const keys = feed?.hotkeys.find((k) => k.action === "edit")?.keys;
+  const keys = feed?.hotkeys.find((k) => k.action === "edit")?.keys ?? "";
+  if (bar) {
+    const hint = bar.querySelector<HTMLElement>(".edit-hint");
+    if (hint) hint.textContent = keys ? `. ${keys} ends it too` : "";
+    return;
+  }
   const reset = h("button", "quiet", "Put them back");
   const done = h("button", null, "Done");
   reset.addEventListener("click", () => void save({}, {}));
@@ -166,7 +181,7 @@ function toolbar(editing: boolean): void {
       "p",
       null,
       "Drag to move, the corner to resize, right-click for more",
-      keys && h("span", "soft", `. ${keys} ends it too`),
+      h("span", "soft edit-hint", keys ? `. ${keys} ends it too` : ""),
     ),
     reset,
     done,
@@ -177,16 +192,29 @@ function toolbar(editing: boolean): void {
 
 async function finish(): Promise<void> {
   closeMenu();
-  await source.setEditing?.(false);
-  await poll();
+  if (sizeSave !== undefined) {
+    window.clearTimeout(sizeSave);
+    sizeSave = undefined;
+    await save(layoutNow(), sizesNow());
+  }
+  try {
+    await source.setEditing?.(false);
+    await poll();
+  } catch (err) {
+    console.warn("Couldn't leave edit mode:", err);
+  }
 }
 
 async function save(layout: Layout, sizes: Sizes): Promise<void> {
+  window.clearTimeout(sizeSave);
+  sizeSave = undefined;
   const saved = { layout, sizes };
   pending = saved;
   render();
   try {
     await source.saveLayout?.(layout, sizes);
+  } catch (err) {
+    console.warn("Couldn't save overlay layout:", err);
   } finally {
     // A newer change while this one was saved stays pending until its own save. Kept until a read
     // from after the save, so one from before it doesn't put the widget back for a moment.
@@ -226,25 +254,53 @@ function startDrag(e: PointerEvent, key: string): void {
   closeMenu();
   const slot = e.currentTarget as HTMLElement;
   const box = slot.getBoundingClientRect();
+  const from = { x: e.clientX, y: e.clientY };
   const offset = { x: e.clientX - box.left, y: e.clientY - box.top };
+  let moved = false;
   slot.setPointerCapture(e.pointerId);
-  slot.classList.add("dragging");
-  const at = (ev: PointerEvent): [number, number] => {
-    const x = Math.min(Math.max(ev.clientX - offset.x, 0), window.innerWidth - box.width);
-    const y = Math.min(Math.max(ev.clientY - offset.y, 0), window.innerHeight - box.height);
+  const at = (ev: PointerEvent): [number, number] | null => {
+    if (window.innerWidth <= 0 || window.innerHeight <= 0) return null;
+    const maxX = Math.max(0, window.innerWidth - box.width);
+    const maxY = Math.max(0, window.innerHeight - box.height);
+    const x = Math.max(0, Math.min(ev.clientX - offset.x, maxX));
+    const y = Math.max(0, Math.min(ev.clientY - offset.y, maxY));
     return [x / window.innerWidth, y / window.innerHeight];
   };
+  const cleanup = () => {
+    slot.removeEventListener("pointermove", move);
+    slot.removeEventListener("pointerup", end);
+    slot.removeEventListener("pointercancel", cancel);
+    slot.removeEventListener("lostpointercapture", cancel);
+    slot.classList.remove("dragging");
+  };
   const move = (ev: PointerEvent) => {
-    pending = { layout: { ...layoutNow(), [key]: at(ev) }, sizes: sizesNow() };
+    if (!moved && Math.hypot(ev.clientX - from.x, ev.clientY - from.y) < 4) return;
+    if (!moved) {
+      moved = true;
+      slot.classList.add("dragging");
+    }
+    const pos = at(ev);
+    if (!pos) return;
+    pending = { layout: { ...layoutNow(), [key]: pos }, sizes: sizesNow() };
     place(slot, key, pending.layout[key]);
   };
   const end = (ev: PointerEvent) => {
-    slot.removeEventListener("pointermove", move);
-    slot.classList.remove("dragging");
-    void save({ ...layoutNow(), [key]: at(ev) }, sizesNow());
+    cleanup();
+    if (!moved) return;
+    const pos = at(ev);
+    if (pos) void save({ ...layoutNow(), [key]: pos }, sizesNow());
+  };
+  const cancel = () => {
+    cleanup();
+    if (moved) {
+      pending = null;
+      render();
+    }
   };
   slot.addEventListener("pointermove", move);
-  slot.addEventListener("pointerup", end, { once: true });
+  slot.addEventListener("pointerup", end);
+  slot.addEventListener("pointercancel", cancel);
+  slot.addEventListener("lostpointercapture", cancel);
 }
 
 /** The corner a widget is resized by, while editing. */
@@ -259,7 +315,9 @@ function grip(key: string): HTMLElement {
     if (!widget) return;
     const start = sizesNow()[key] ?? 1;
     const box = widget.el.getBoundingClientRect();
+    if (box.width <= 0 || box.height <= 0) return;
     const from = { x: e.clientX, y: e.clientY };
+    let moved = false;
     handle.setPointerCapture(e.pointerId);
     widget.slot.classList.add("dragging");
     // Grows with the pointer's distance from the widget's corner, keeping its shape.
@@ -271,17 +329,33 @@ function grip(key: string): HTMLElement {
             (box.height + ev.clientY - from.y) / box.height,
           ),
       );
+    const cleanup = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", end);
+      handle.removeEventListener("pointercancel", cancel);
+      handle.removeEventListener("lostpointercapture", cancel);
+      widget.slot.classList.remove("dragging");
+    };
     const move = (ev: PointerEvent) => {
+      moved = true;
       pending = { layout: layoutNow(), sizes: { ...sizesNow(), [key]: sizeAt(ev) } };
       size(widget, key);
     };
     const end = (ev: PointerEvent) => {
-      handle.removeEventListener("pointermove", move);
-      widget.slot.classList.remove("dragging");
-      resize(key, sizeAt(ev));
+      cleanup();
+      if (moved) resize(key, sizeAt(ev));
+    };
+    const cancel = () => {
+      cleanup();
+      if (moved) {
+        pending = null;
+        render();
+      }
     };
     handle.addEventListener("pointermove", move);
-    handle.addEventListener("pointerup", end, { once: true });
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", cancel);
+    handle.addEventListener("lostpointercapture", cancel);
   });
   return handle;
 }
@@ -298,8 +372,8 @@ function openMenu(e: MouseEvent): void {
   closeMenu();
   const slot = (e.target as HTMLElement).closest<HTMLElement>(".slot");
   const key = slot?.dataset.key;
-  const item = (text: string, action: () => void, disabled = false) => {
-    const button = h("button", null, text) as HTMLButtonElement;
+  const item = (text: string, action: () => void, disabled = false, cls: string | null = null) => {
+    const button = h("button", cls, text) as HTMLButtonElement;
     button.disabled = disabled;
     button.addEventListener("click", () => {
       closeMenu();
@@ -332,7 +406,17 @@ function openMenu(e: MouseEvent): void {
         !layoutNow()[key],
       ),
       h("hr", null),
-      item("Hide this widget", () => void source.hideWidget?.(key).then(poll)),
+      item(
+        "Hide this widget",
+        () => {
+          void source
+            .hideWidget?.(key)
+            .then(poll)
+            .catch((err) => console.warn("Couldn't hide widget:", err));
+        },
+        false,
+        "danger",
+      ),
     );
   } else {
     items.push(
@@ -345,8 +429,8 @@ function openMenu(e: MouseEvent): void {
   menu.setAttribute("role", "menu");
   document.body.append(menu);
   const { width, height } = menu.getBoundingClientRect();
-  menu.style.left = `${Math.min(e.clientX, window.innerWidth - width - 4)}px`;
-  menu.style.top = `${Math.min(e.clientY, window.innerHeight - height - 4)}px`;
+  menu.style.left = `${Math.max(4, Math.min(e.clientX, window.innerWidth - width - 4))}px`;
+  menu.style.top = `${Math.max(4, Math.min(e.clientY, window.innerHeight - height - 4))}px`;
 }
 
 function closeMenu(): void {
@@ -371,7 +455,11 @@ async function start(): Promise<void> {
     await source.onChange?.(() => void poll());
   } else {
     document.body.classList.add("stream");
-    source = httpSource(new URLSearchParams(location.search).get("feed") ?? location.href);
+    // Only honor `?feed=` in Vite dev mode; in built apps the stream server serves both page and feed.
+    const feedOverride = import.meta.env.DEV
+      ? new URLSearchParams(location.search).get("feed")
+      : null;
+    source = httpSource(feedOverride ?? location.href);
   }
   await poll();
 }

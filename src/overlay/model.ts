@@ -1,7 +1,7 @@
 import { parseLog } from "../parser/parse";
 import type { ParsedMatch, ParsedRound, TourneyInfo } from "../parser/types";
 import { acceptedLogFormats, unrankedReasons } from "../match-config";
-import { readLog, type MatchView } from "../match-model";
+import { readParsed, type MatchView } from "../match-model";
 import type { Feed, MatchResult, PlayerRating, Standing } from "./feed";
 
 /**
@@ -127,7 +127,7 @@ export interface ReadLog {
 export function readLiveLog(text: string | null): ReadLog {
   if (!text) return { match: null, view: null };
   const parsed = parseLog(text, { acceptedFormats: acceptedLogFormats });
-  const views = readLog(text).matches;
+  const views = readParsed(text, parsed).matches;
   return { match: parsed.matches.at(-1) ?? null, view: views.at(-1) ?? null };
 }
 
@@ -331,7 +331,12 @@ function roster(lobby: ParsedMatch["players"], ratings: PlayerRating[]): Roster 
     };
   });
   // Best first; unrated last, in join order.
-  players.sort((a, b) => (b.rating ?? -Infinity) - (a.rating ?? -Infinity));
+  players.sort((a, b) => {
+    if (a.rating === b.rating) return 0;
+    if (a.rating === null) return 1;
+    if (b.rating === null) return -1;
+    return b.rating - a.rating;
+  });
   const rated = players.flatMap((p) => (p.rating === null ? [] : [p.rating]));
   return {
     players,
@@ -367,7 +372,7 @@ function killFeed(
     }
     const killer = kill.attackerId === null ? null : (nameOf(kill.attackerId) ?? kill.attackerName);
     kills.push({
-      key: `${i}:${kill.time}`,
+      key: `${match.matchKey}:${i}:${kill.time}`,
       killer,
       victim: kill.victimId === null ? kill.victimName : (nameOf(kill.victimId) ?? kill.victimName),
       chain: chain.slice(-3),

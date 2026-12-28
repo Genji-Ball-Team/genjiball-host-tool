@@ -197,28 +197,33 @@ pub fn feed(app: &AppHandle, request: &FeedRequest, stream: bool) -> Feed {
     let region = status.region.clone().or(settings.region.clone());
     let scope = (server_url.clone(), region.clone());
     let known = uploader.known_matches(&server_url);
-    let id_of = |key: &str| {
+    let public_id_of = |key: &str| {
         known
             .iter()
-            .find(|k| k.match_key == key)
+            .find(|k| k.match_key == key && server::is_public(&k.status))
             .and_then(|k| k.match_id)
     };
-    let current_id = request.match_key.as_deref().and_then(id_of);
+    let current_id = request.match_key.as_deref().and_then(public_id_of);
     let since = &overlay.started_at;
     let session: Vec<_> = known
         .iter()
         .filter(|k| k.first_at.as_str() >= since.as_str())
         .collect();
-    let mut wanted: Vec<i64> = current_id.into_iter().collect();
-    if widgets.contains(&"session") {
-        wanted.extend(
-            session
-                .iter()
-                .filter(|k| server::is_public(&k.status))
-                .filter_map(|k| k.match_id)
-                .take(config::SESSION_MATCHES_MAX),
-        );
+    let session_ids: Vec<i64> = if widgets.contains(&"session") {
+        session
+            .iter()
+            .filter(|k| server::is_public(&k.status))
+            .filter_map(|k| k.match_id)
+            .take(config::SESSION_MATCHES_MAX)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let mut wanted: Vec<i64> = Vec::new();
+    if widgets.contains(&"matchSummary") {
+        wanted.extend(current_id);
     }
+    wanted.extend(&session_ids);
     let names = if widgets.contains(&"roster") {
         request.names.clone()
     } else {
@@ -291,14 +296,13 @@ pub fn feed(app: &AppHandle, request: &FeedRequest, stream: bool) -> Feed {
         ratings: overlay.ratings.players(&scope, &names),
         region,
         tourneys,
-        result: current_id.and_then(|id| overlay.ratings.match_result(id)),
+        result: current_id.and_then(|id| overlay.ratings.match_result(&scope, id)),
         session: SessionView {
             since: since.clone(),
             matches: session.len(),
-            results: wanted
+            results: session_ids
                 .iter()
-                .skip(usize::from(current_id.is_some()))
-                .filter_map(|&id| overlay.ratings.match_result(id))
+                .filter_map(|&id| overlay.ratings.match_result(&scope, id))
                 .collect(),
         },
         log_copies,
@@ -378,22 +382,33 @@ pub fn count_copies(
     // Overwatch names them by when they start.
     names.sort_by(|a, b| b.0.cmp(&a.0));
     names.truncate(config::LOG_COPIES_SCANNED);
+    // Check which files changed under the lock, then read them off the lock so no caller
+    // blocks on disk I/O while waiting for the cache mutex.
+    let stale: Vec<(String, u64)> = {
+        let mut cache = cache.lock().unwrap();
+        cache.retain(|name, _| names.iter().any(|(n, _)| n == name));
+        names
+            .iter()
+            .filter(|(name, size)| !cache.get(name).is_some_and(|(s, _)| s == size))
+            .cloned()
+            .collect()
+    };
+    let mut fresh_reads = Vec::with_capacity(stale.len());
+    for (name, size) in stale {
+        // Locked for a moment while the game writes it: the next poll reads it.
+        // Its end, where the match being played is: a huge log isn't read whole.
+        if let Ok(bytes) = watcher::read_tail(&folder.join(&name), config::LIVE_READ_MAX_BYTES) {
+            let keys = log_scan::scan(&String::from_utf8_lossy(&bytes)).match_keys;
+            fresh_reads.push((name, size, keys));
+        }
+    }
     let mut cache = cache.lock().unwrap();
-    cache.retain(|name, _| names.iter().any(|(n, _)| n == name));
+    for (name, size, keys) in fresh_reads {
+        cache.insert(name, (size, keys));
+    }
     names
         .iter()
-        .filter(|(name, size)| {
-            let fresh = cache.get(name).is_some_and(|(s, _)| s == size);
-            if !fresh {
-                // Locked for a moment while the game writes it: the next poll reads it.
-                // Its end, where the match being played is: a huge log isn't read whole.
-                let Ok(bytes) = watcher::read_tail(&folder.join(name), config::LIVE_READ_MAX_BYTES)
-                else {
-                    return false;
-                };
-                let keys = log_scan::scan(&String::from_utf8_lossy(&bytes)).match_keys;
-                cache.insert(name.clone(), (*size, keys));
-            }
+        .filter(|(name, _)| {
             cache
                 .get(name)
                 .is_some_and(|(_, keys)| keys.iter().any(|k| k == key))

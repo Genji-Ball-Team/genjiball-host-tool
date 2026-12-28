@@ -112,6 +112,8 @@ pub struct Uploader {
     /// A tourney match's end was uploaded: the tourney loop asks the server again (its lobby has
     /// a match now, and wants its verify screenshot).
     tourney_ended: AtomicBool,
+    /// A sit-out read during `prepare()` toggled AFK: wake `LiveLobby` so its player list updates.
+    afk_changed: AtomicBool,
 }
 
 /// What the tool knows of the host's tourney lobbies, per server, by lobby key: the key is only
@@ -151,6 +153,7 @@ impl Uploader {
             generation: AtomicU64::new(0),
             lobbies: Mutex::new(LobbyKeys::default()),
             tourney_ended: AtomicBool::new(false),
+            afk_changed: AtomicBool::new(false),
         }
     }
 
@@ -307,11 +310,33 @@ impl Uploader {
     /// Follows the lobby host's sit-out in the live log and notes the AFK rounds among its rounds
     /// (`AfkStore::saw`). `true` when that turned AFK on or off.
     fn note_afk(&self, live: Observed<'_>) -> bool {
-        self.afk.lock().unwrap().saw(
+        let changed = self.afk.lock().unwrap().saw(
             live,
             SystemTime::now(),
             Duration::from_secs(config::AFK_KEEP_SECS),
-        )
+        );
+        if changed {
+            self.afk_changed.store(true, Ordering::Relaxed);
+        }
+        changed
+    }
+
+    /// Notes final rounds from a previous live log that rotated out between polls while manual AFK
+    /// was already on.
+    fn note_rotated_afk(&self, prev_seen: Seen, seen: Seen, starts: &[log_scan::RoundStart]) {
+        self.afk
+            .lock()
+            .unwrap()
+            .saw_rotated(prev_seen, seen, starts, SystemTime::now());
+    }
+
+    fn take_afk_changed(&self) -> bool {
+        self.afk_changed.swap(false, Ordering::Relaxed)
+    }
+
+    /// Every server URL present in `uploads.json`, for diagnostics secret redaction.
+    pub fn recorded_servers(&self) -> Vec<String> {
+        self.record.lock().unwrap().server_urls()
     }
 
     /// Page `page` of the upload history for `server_url`, with the files waiting in `folder` (the
@@ -382,17 +407,20 @@ impl Uploader {
     /// A token was saved for `server_url`: uploads to it start now, unless they already had.
     /// Saved at once; if that fails, the loop reports it and tries again before any upload.
     pub fn start(&self, server_url: &str) {
-        self.record
-            .lock()
-            .unwrap()
-            .start(server_url, SystemTime::now());
-        let _ = self.save();
+        // Reload a previously unreadable record first so deleting a damaged `uploads.json` doesn't
+        // wipe the `started` entry we're about to write.
+        if self.reload_if_errored().is_ok() {
+            self.record
+                .lock()
+                .unwrap()
+                .start(server_url, SystemTime::now());
+            let _ = self.save();
+        }
         self.wake();
     }
 
-    /// Writes what changed in the record to `uploads.json`. An error until that works, and while
-    /// the file can't be read (it's read again each time, and never written over meanwhile).
-    fn save(&self) -> Result<(), String> {
+    /// If `uploads.json` failed to load earlier, tries reading it again before any mutation.
+    fn reload_if_errored(&self) -> Result<(), String> {
         let mut error = self.record_error.lock().unwrap();
         if error.is_some() {
             match uploads::load(&self.record_path) {
@@ -406,6 +434,13 @@ impl Uploader {
             }
             *error = None;
         }
+        Ok(())
+    }
+
+    /// Writes what changed in the record to `uploads.json`. An error until that works, and while
+    /// the file can't be read (it's read again each time, and never written over meanwhile).
+    fn save(&self) -> Result<(), String> {
+        self.reload_if_errored()?;
         uploads::save(&self.record_path, &mut self.record.lock().unwrap())
     }
 }
@@ -418,6 +453,11 @@ struct Target<'a> {
     region: Option<&'a str>,
     /// `Uploader::generation` when the poll read the settings: a change since stops what's left.
     generation: u64,
+}
+
+enum RegionError {
+    TokenRejected { revoked: bool },
+    Retry(String),
 }
 
 /// Starts the loop. Call once, after `Store` and `Uploader` are managed.
@@ -447,7 +487,9 @@ struct Run {
     retrying: Option<String>,
     /// The server and token the host and the match statuses were last asked with, and when.
     refreshed: Option<(String, String, Instant)>,
-    host: Option<Host>,
+    /// The server and token `self.host` came from (kept separately from `refreshed` so a startup
+    /// unreachable error doesn't suppress re-checking `/api/host/me` for the full refresh window).
+    host: Option<(String, String, Host)>,
     /// The server that answered "too many uploads" (`429`), and until when nothing is sent to it.
     held: Option<(String, Instant)>,
     /// The server and token an upload without a region was refused for (`no_region`): uploads
@@ -563,8 +605,8 @@ impl Run {
 
     /// Whose token it is, only if the server was last asked with this server and token.
     fn known_host(&self, server_url: &str, token: &str) -> Option<Host> {
-        match &self.refreshed {
-            Some((url, t, _)) if url == server_url && t == token => self.host.clone(),
+        match &self.host {
+            Some((url, t, host)) if url == server_url && t == token => Some(host.clone()),
             _ => None,
         }
     }
@@ -606,6 +648,11 @@ impl Run {
                     None => queue.clear(),
                 }
             }
+            if uploader.take_afk_changed() {
+                if let Some(lobby) = app.try_state::<LiveLobby>() {
+                    lobby.afk_changed();
+                }
+            }
             status.history = uploader.history(&server_url, folder, 0);
             status.history_revision = uploader.history_revision();
             status.afk = uploader.afk();
@@ -614,6 +661,12 @@ impl Run {
 
         if settings_error.is_some() {
             status.problem = Some(Problem::Settings);
+            return finish(self, None, status);
+        }
+        // Reload a previously unreadable `uploads.json` before setting `started` so deleting a
+        // broken record preserves `started` on the very same tick.
+        if let Err(message) = uploader.reload_if_errored() {
+            status.problem = Some(Problem::Local { message });
             return finish(self, None, status);
         }
         // Uploads to a server start once it has a token, folder or not. `save_token` starts them;
@@ -630,6 +683,8 @@ impl Run {
         }
 
         let Some(folder) = settings.existing_log_folder() else {
+            self.retrying = None;
+            status.retrying = None;
             status.problem = Some(Problem::NoFolder);
             return finish(self, None, status);
         };
@@ -638,6 +693,9 @@ impl Run {
         if !dry_run {
             self.dry_sent.clear();
             self.dry_since = None;
+        } else {
+            self.retrying = None;
+            status.retrying = None;
         }
         // The retries the host asked for, before the poll picks what's due: a failed upload drops
         // its backoff, and a file the server refused is sent once more.
@@ -655,31 +713,28 @@ impl Run {
                 self.tracker.retry(&file);
             }
         }
-        let poll = {
+        // Snapshot the record lookup before polling disk so `uploader.record` isn't held across I/O.
+        let (started, sent_map) = {
             let record = uploader.record.lock().unwrap();
-            let since = self.since(
+            (
                 record.started(&server_url),
-                &server_url,
-                dry_run,
-                SystemTime::now(),
-            );
-            let dry_sent = self.dry_sent.get(&server_url);
-            self.tracker.poll(
-                &folder.path,
-                Instant::now(),
-                SystemTime::now(),
-                since,
-                |name| {
-                    let dry = dry_sent.and_then(|files| files.get(name)).copied();
-                    dry.or_else(|| {
-                        record.get(&server_url, name).map(|s| watcher::Sent {
-                            size: s.size,
-                            match_ends: s.match_ends,
-                        })
-                    })
-                },
+                record.sent_summary(&server_url),
             )
         };
+        let since = self.since(started, &server_url, dry_run, SystemTime::now());
+        let dry_sent = self.dry_sent.get(&server_url);
+        let poll = self.tracker.poll(
+            &folder.path,
+            Instant::now(),
+            SystemTime::now(),
+            since,
+            |name| {
+                dry_sent
+                    .and_then(|files| files.get(name))
+                    .copied()
+                    .or_else(|| sent_map.get(name).copied())
+            },
+        );
         let poll = match poll {
             Ok(poll) => poll,
             Err(e) => {
@@ -689,18 +744,25 @@ impl Run {
                 return finish(self, None, status);
             }
         };
+        if !self.tracker.has_failures() {
+            self.retrying = None;
+            status.retrying = None;
+        }
         status.waiting = poll.waiting;
         if !poll.due.is_empty() {
             let names: Vec<_> = poll.due.iter().map(|d| d.name.as_str()).collect();
-            log::info!("Logs to upload: {}", names.join(", "));
-        }
-        // Before any upload: a file that grew with a round started while AFK sends it. A sit-out
-        // that turned AFK on or off changes the live lobby's players.
-        if uploader.note_afk(self.tracker.live_log()) {
-            if let Some(lobby) = app.try_state::<LiveLobby>() {
-                lobby.afk_changed();
+            if self.held(&server_url, Instant::now()) {
+                log::debug!("Logs waiting on rate-limit hold: {}", names.join(", "));
+            } else {
+                log::info!("Logs to upload: {}", names.join(", "));
             }
         }
+        // Before any upload: catch final rounds of a rotated-out live file while manual AFK was on,
+        // then follow the current live log.
+        if let Some((prev_seen, seen, scan)) = self.tracker.rotated_live() {
+            uploader.note_rotated_afk(prev_seen, seen, &scan.round_starts);
+        }
+        uploader.note_afk(self.tracker.live_log());
 
         // Nothing goes to the server, so no token is needed. The region is the one picked, else
         // the home region if it's known (else an upload would leave `X-Region` out).
@@ -775,6 +837,9 @@ impl Run {
         let (done, problem) = self.send_due(&uploader, target, &poll.due, timeout).await;
         status.waiting = status.waiting.saturating_sub(done);
         status.problem = problem;
+        if !self.tracker.has_failures() {
+            self.retrying = None;
+        }
         status.retrying = self.retrying.clone();
         // Its lobby has a match now: the tourney list says so, and asks for the screenshot.
         if uploader.take_tourney_ended() {
@@ -818,29 +883,35 @@ impl Run {
         let asked = uploader.refresh.swap(false, Ordering::Relaxed);
         let due = match &self.refreshed {
             Some((url, t, at)) if url == server_url && t == token => asked || at.elapsed() >= every,
-            _ => {
-                self.host = None;
-                true
-            }
+            _ => true,
         };
         if !due {
             return Ok(());
         }
-        self.refreshed = Some((server_url.to_string(), token.to_string(), Instant::now()));
 
         let check = server::check_token(server_url, token, timeout).await;
         log::debug!("Token check for {server_url}: {}", check.summary());
         match check {
-            TokenCheck::Ok { host } => self.host = Some(host),
+            TokenCheck::Ok { host } => {
+                self.host = Some((server_url.to_string(), token.to_string(), host));
+                self.refreshed = Some((server_url.to_string(), token.to_string(), Instant::now()));
+            }
             check @ (TokenCheck::Unknown | TokenCheck::Revoked) => {
                 let revoked = check == TokenCheck::Revoked;
                 log::warn!("{server_url} turned the token down: {}", check.summary());
                 self.host = None;
+                self.refreshed = None;
                 self.rejected = Some((server_url.to_string(), token.to_string(), revoked));
                 return Err(Problem::TokenRejected { revoked });
             }
-            // Keep what the server said last.
-            TokenCheck::Unreachable { .. } => {}
+            // Keep what the server said last. If we still don't know the host, don't advance
+            // `refreshed` so the next upload/poll can retry learning the home region.
+            TokenCheck::Unreachable { .. } => {
+                if self.known_host(server_url, token).is_some() {
+                    self.refreshed =
+                        Some((server_url.to_string(), token.to_string(), Instant::now()));
+                }
+            }
         }
 
         let keys = uploader
@@ -848,13 +919,19 @@ impl Run {
             .lock()
             .unwrap()
             .recent_match_keys(server_url, config::MAX_STATUS_KEYS);
-        if !keys.is_empty() && uploader.is_current(generation) {
-            match server::match_states(server_url, token, &keys, timeout).await {
-                Ok(states) => {
-                    let mut record = uploader.record.lock().unwrap();
-                    record.update_states(server_url, &states);
+        if !keys.is_empty() {
+            if !uploader.is_current(generation) {
+                if asked {
+                    uploader.refresh.store(true, Ordering::Relaxed);
                 }
-                Err(message) => log::warn!("Couldn't refresh the match status: {message}"),
+            } else {
+                match server::match_states(server_url, token, &keys, timeout).await {
+                    Ok(states) => {
+                        let mut record = uploader.record.lock().unwrap();
+                        record.update_states(server_url, &states);
+                    }
+                    Err(message) => log::warn!("Couldn't refresh the match status: {message}"),
+                }
             }
         }
         // A save that fails is tried again at the next poll, before any upload.
@@ -999,7 +1076,7 @@ impl Run {
         name: &str,
         scan: &Scan,
         timeout: Duration,
-    ) -> Result<Option<String>, String> {
+    ) -> Result<Option<String>, RegionError> {
         let server_url = target.server_url;
         let keys = scan.lobby_keys();
         if keys.is_empty() {
@@ -1011,6 +1088,9 @@ impl Run {
         if unknown && uploader.may_look_up(server_url, Instant::now()) {
             match server::host_tourneys(server_url, target.token, timeout).await {
                 Ok(list) => uploader.learn_lobbies(server_url, &list.lobbies),
+                Err(server::TourneysError::TokenRejected { revoked }) => {
+                    return Err(RegionError::TokenRejected { revoked });
+                }
                 Err(e) => {
                     log::warn!("Couldn't ask {server_url} for your tourney lobbies: {e:?}");
                     uploader.lookup_failed(server_url);
@@ -1019,7 +1099,9 @@ impl Run {
         }
         // Only a file of tourney matches goes as their lobby's region (`upload_region`).
         if unknown && scan.only_tourneys() && uploader.lookup_pending(server_url) {
-            return Err("Waiting to learn the tourney lobby's region from the server".into());
+            return Err(RegionError::Retry(
+                "Waiting to learn the tourney lobby's region from the server".into(),
+            ));
         }
         let region = tourney::upload_region(
             scan,
@@ -1072,6 +1154,11 @@ impl Run {
         };
         let size = prepared.size;
         let scan = &prepared.scan;
+        // File truncated or overwritten with non-ranked content between poll and send: skip cleanly.
+        if size <= config::MAX_UPLOAD_BYTES && (bytes.is_empty() || !scan.ranked) {
+            self.tracker.sent(&due.name);
+            return Ok(true);
+        }
         // A file too large to send needs no lobby lookup.
         let region = if size > config::MAX_UPLOAD_BYTES {
             Ok(target.region.map(str::to_string))
@@ -1086,7 +1173,14 @@ impl Run {
         }
         let region = match region {
             Ok(region) => region,
-            Err(message) => {
+            Err(RegionError::TokenRejected { revoked }) => {
+                log::warn!(
+                    "{server_url} turned the token down looking up tourney lobbies (revoked: {revoked})"
+                );
+                self.rejected = Some((server_url.to_string(), token.to_string(), revoked));
+                return Err(Problem::TokenRejected { revoked });
+            }
+            Err(RegionError::Retry(message)) => {
                 log::warn!("{}: {message}. Trying again later", due.name);
                 self.tracker
                     .failed(&due.name, Instant::now(), None, message.clone());
@@ -1380,6 +1474,15 @@ mod tests {
         assert!(uploader.save().is_err());
         fs::remove_file(&path).unwrap();
         uploader.save().unwrap();
+        uploader.start(SERVER);
+        assert!(uploads::load(&path).unwrap().started(SERVER).is_some());
+
+        // Calling `start()` straight after deleting a damaged record (without a prior `save()`)
+        // reloads first so `started` isn't wiped.
+        fs::write(&path, "{ broken").unwrap();
+        let uploader = Uploader::new(path.clone());
+        assert!(uploader.save().is_err());
+        fs::remove_file(&path).unwrap();
         uploader.start(SERVER);
         assert!(uploads::load(&path).unwrap().started(SERVER).is_some());
     }

@@ -6,8 +6,9 @@
 //! apart from the upload loop. The pure parts are in `tourney.rs`.
 
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chrono::{SecondsFormat, Utc};
 use serde::Serialize;
@@ -72,6 +73,11 @@ pub struct Tourneys {
     /// One check at a time: the loop's, or the window's "Check again".
     run: tokio::sync::Mutex<Run>,
     wake: Notify,
+    /// True when `refresh()` requested an immediate check (vs `check()` only adjusting the sleep).
+    force: AtomicBool,
+    /// Updated whenever any check finishes so the background loop shortens its sleep if a direct
+    /// `check()` discovered an upcoming code window or start time.
+    next_check: Mutex<Option<Instant>>,
 }
 
 impl Tourneys {
@@ -81,6 +87,7 @@ impl Tourneys {
 
     /// Asks the server again now: a tourney match was uploaded, or a setting or the token changed.
     pub fn refresh(&self) {
+        self.force.store(true, Ordering::Release);
         self.wake.notify_one();
     }
 }
@@ -89,9 +96,21 @@ impl Tourneys {
 pub fn start(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         loop {
-            let wait = check(&app).await;
+            let mut wait = check(&app).await;
             let tourneys = app.state::<Tourneys>();
-            let _ = tokio::time::timeout(wait, tourneys.wake.notified()).await;
+            loop {
+                if tokio::time::timeout(wait, tourneys.wake.notified())
+                    .await
+                    .is_err()
+                    || tourneys.force.swap(false, Ordering::AcqRel)
+                {
+                    break;
+                }
+                match *tourneys.next_check.lock().unwrap() {
+                    Some(at) => wait = at.saturating_duration_since(Instant::now()),
+                    None => break,
+                }
+            }
         }
     });
 }
@@ -103,6 +122,8 @@ pub async fn check(app: &AppHandle) -> Duration {
     let mut run = tourneys.run.lock().await;
     let (status, wait) = run.tick(app).await;
     crate::publish(app, STATUS_EVENT, &tourneys.status, status);
+    *tourneys.next_check.lock().unwrap() = Some(Instant::now() + wait);
+    tourneys.wake.notify_one();
     wait
 }
 
@@ -203,6 +224,11 @@ impl Run {
         // Only from a fresh answer: a stale list may be out of date.
         if status.problem.is_none() {
             for view in &status.lobbies {
+                // If a previously uploaded screenshot later expired, remind the host again.
+                if !view.needs_screenshot {
+                    self.told
+                        .remove(&(server_url.clone(), view.lobby.id, Notice::Screenshot));
+                }
                 for due in tourney::notices(&view.lobby, view.match_uploaded, now, notice) {
                     if self.told.insert((server_url.clone(), view.lobby.id, due)) {
                         tell(app, due, &view.lobby);

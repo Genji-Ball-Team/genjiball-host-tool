@@ -62,8 +62,8 @@ pub enum QueueState {
 struct Tracked {
     size: u64,
     modified: SystemTime,
-    /// When the file last grew, as far as we know.
-    changed_at: Instant,
+    /// When the file last grew, as far as we know (`None` when older than system boot: already quiet).
+    changed_at: Option<Instant>,
     /// Bytes in its complete lines (`log_scan::complete_lines`): what an upload sends.
     complete: u64,
     scan: Scan,
@@ -106,7 +106,8 @@ impl Timing {
 
     /// `wait` after `now`. A server's `Retry-After` too far off to count to waits `retry_max`.
     pub fn later(&self, now: Instant, wait: Duration) -> Instant {
-        now.checked_add(wait).unwrap_or(now + self.retry_max)
+        now.checked_add(wait)
+            .unwrap_or_else(|| now + self.retry_max)
     }
 }
 
@@ -143,6 +144,9 @@ pub struct Seen(pub u64);
 static OBSERVATIONS: AtomicU64 = AtomicU64::new(1);
 
 impl Seen {
+    /// Before any observation taken in this run (used for AFK loaded already on at startup).
+    pub const ZERO: Self = Self(0);
+
     /// A number for an observation beginning now: higher than any taken before.
     pub fn next() -> Self {
         Seen(OBSERVATIONS.fetch_add(1, Ordering::SeqCst))
@@ -206,6 +210,10 @@ pub struct Tracker {
     files: HashMap<String, Tracked>,
     /// The newest log file in the folder at the last poll (`newest_log`): the one being written.
     live: Option<String>,
+    /// When `live` rotated to a newer file on the last poll, the previous live file and the `Seen`
+    /// of the poll where it was still live, so manual AFK doesn't drop final rounds written between
+    /// polls.
+    rotated_live: Option<(String, Seen)>,
     /// The newest log file the last poll couldn't look at or read, with nothing known of it from
     /// before (it may be locked for a moment while the game writes it).
     unread: Option<String>,
@@ -217,6 +225,20 @@ pub struct Tracker {
     resend: HashSet<String>,
     /// Set from the settings before each poll.
     pub timing: Timing,
+}
+
+/// Whether log name `candidate` is newer than `current`: timestamped Overwatch names
+/// (`Log-YYYY-MM-DD-HH-MM-SS.txt`) always beat non-timestamped `Log-*.txt` files so a stray
+/// `Log-notes.txt` never hijacks the live log.
+fn newer_log_name(candidate: &str, current: &str) -> bool {
+    match (
+        log_scan::started_at(candidate),
+        log_scan::started_at(current),
+    ) {
+        (Some(_), None) => true,
+        (None, Some(_)) => false,
+        _ => candidate > current,
+    }
 }
 
 impl Tracker {
@@ -232,8 +254,11 @@ impl Tracker {
         since: SystemTime,
         sent: impl Fn(&str) -> Option<Sent>,
     ) -> io::Result<Poll> {
+        let prev_live = self.live.clone();
+        let prev_seen = self.seen;
         // Before anything is looked at: what this poll finds is at least as new as this.
         self.seen = Seen::next();
+        self.rotated_live = None;
         if self.folder != folder {
             self.folder = folder.to_path_buf();
             self.files.clear();
@@ -247,7 +272,7 @@ impl Tracker {
         let mut uploaded: Vec<(String, PathBuf, u64, SystemTime, Duration)> = Vec::new();
         let mut unread: Option<String> = None;
         let mut not_read = |name: &str| {
-            if unread.as_deref().is_none_or(|u| name > u) {
+            if unread.as_deref().is_none_or(|u| newer_log_name(name, u)) {
                 unread = Some(name.to_string());
             }
         };
@@ -265,7 +290,12 @@ impl Tracker {
                 not_read(&name);
                 continue;
             };
-            if meta.is_file() && self.live.as_ref().is_none_or(|live| name > *live) {
+            if meta.is_file()
+                && self
+                    .live
+                    .as_deref()
+                    .is_none_or(|live| newer_log_name(&name, live))
+            {
                 self.live = Some(name.clone());
             }
             let modified = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
@@ -332,9 +362,14 @@ impl Tracker {
             } else {
                 poll.waiting += 1;
                 let ended = tracked.scan.match_ends > last.map_or(0, |s| s.match_ends);
-                let stopped = now.saturating_duration_since(tracked.changed_at) >= quiet;
+                let stopped = tracked
+                    .changed_at
+                    .is_none_or(|at| now.saturating_duration_since(at) >= quiet);
+                // Over the upload limit: can never be uploaded, so record `too_large` once rather
+                // than re-reading 512 KB on every poll while it grows.
+                let too_large = tracked.size > config::MAX_UPLOAD_BYTES;
                 let held = tracked.retry_at.is_some_and(|at| now < at);
-                if (ended || stopped) && !held {
+                if (ended || stopped || too_large) && !held {
                     tracked.due = true;
                     poll.due.push(Due {
                         name: name.clone(),
@@ -373,9 +408,30 @@ impl Tracker {
         }
         self.files = files;
         self.unread = unread;
+        if let Some(prev) = prev_live {
+            if self.live.as_deref() != Some(prev.as_str()) && prev_seen.0 > 0 {
+                self.rotated_live = Some((prev, prev_seen));
+            }
+        }
         // Oldest first, so matches reach the server in the order they were played.
         poll.due.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(poll)
+    }
+
+    /// If the live log rotated to a newer file on the last poll, returns `(prev_seen, seen, scan)`
+    /// for the previous live log when it is ranked, readable, and under the upload cap.
+    pub fn rotated_live(&self) -> Option<(Seen, Seen, &Scan)> {
+        let (name, prev_seen) = self.rotated_live.as_ref()?;
+        let t = self.files.get(name)?;
+        if t.stale || t.size > config::MAX_UPLOAD_BYTES || !t.scan.ranked {
+            return None;
+        }
+        Some((*prev_seen, self.seen, &t.scan))
+    }
+
+    /// Whether any tracked waiting file currently has a failed upload error.
+    pub fn has_failures(&self) -> bool {
+        self.files.values().any(|t| t.waiting && t.error.is_some())
     }
 
     /// The newest log file at the last poll: the one the game is writing, if any is.
@@ -401,11 +457,11 @@ impl Tracker {
 
     fn live_now(&self) -> Live<'_> {
         // The newest file, or one newer than it, may only be locked for a moment.
-        if self
-            .unread
-            .as_ref()
-            .is_some_and(|u| self.live.as_ref().is_none_or(|live| u >= live))
-        {
+        if self.unread.as_deref().is_some_and(|u| {
+            self.live
+                .as_deref()
+                .is_none_or(|live| !newer_log_name(live, u))
+        }) {
             return Live::Unread;
         }
         let Some(name) = self.live.as_deref() else {
@@ -444,7 +500,7 @@ impl Tracker {
     pub fn failed(&mut self, name: &str, now: Instant, after: Option<Duration>, error: String) {
         let timing = self.timing;
         if let Some(t) = self.files.get_mut(name) {
-            t.failures += 1;
+            t.failures = t.failures.saturating_add(1);
             let wait = after.unwrap_or_else(|| timing.backoff(t.failures));
             t.retry_at = Some(timing.later(now, wait));
             t.error = Some(error);
@@ -522,12 +578,13 @@ fn read_tracked(
     now: Instant,
     age: Duration,
 ) -> Option<Tracked> {
-    let (bytes, _) = read_capped(path).ok()?;
+    let (bytes, read_len) = read_capped(path).ok()?;
+    let size = size.max(read_len);
     let complete = log_scan::complete_lines(&bytes);
     let (failures, retry_at, error, changed_at) = match before.take() {
-        Some(t) => (t.failures, t.retry_at, t.error, now),
-        // First seen: it's been quiet since it was last written.
-        None => (0, None, None, now.checked_sub(age).unwrap_or(now)),
+        Some(t) => (t.failures, t.retry_at, t.error, Some(now)),
+        // First seen: it's been quiet since it was last written (`None` if older than boot).
+        None => (0, None, None, now.checked_sub(age)),
     };
     Some(Tracked {
         size,
@@ -550,15 +607,20 @@ fn read_tracked(
 }
 
 /// The file at `path`, read up to `MAX_UPLOAD_BYTES` (all of it a server would take), and its
-/// whole size: a file over the limit is never read into memory whole.
+/// whole size: a file over the limit is never read into memory whole. Reads one extra byte past
+/// the cap so a file growing past `MAX_UPLOAD_BYTES` mid-read is never mistaken for complete.
 pub fn read_capped(path: &Path) -> io::Result<(Vec<u8>, u64)> {
     use std::io::Read;
     let file = fs::File::open(path)?;
     let len = file.metadata()?.len();
     let mut bytes = Vec::with_capacity(len.min(config::MAX_UPLOAD_BYTES) as usize);
-    file.take(config::MAX_UPLOAD_BYTES)
+    file.take(config::MAX_UPLOAD_BYTES + 1)
         .read_to_end(&mut bytes)?;
-    Ok((bytes, len))
+    let actual_len = len.max(bytes.len() as u64);
+    if bytes.len() as u64 > config::MAX_UPLOAD_BYTES {
+        bytes.truncate(config::MAX_UPLOAD_BYTES as usize);
+    }
+    Ok((bytes, actual_len))
 }
 
 /// The end of the file at `path`: all of it up to `max` bytes, else its last `max` bytes from the
@@ -590,16 +652,45 @@ pub fn read_tail(path: &Path, max: u64) -> io::Result<Vec<u8>> {
 /// the game is writing if it's writing one. The same as `Tracker::live`.
 pub fn newest_log(folder: &Path) -> io::Result<Option<PathBuf>> {
     let mut newest: Option<(String, PathBuf)> = None;
+    let mut unread: Option<(String, io::Error)> = None;
     for entry in fs::read_dir(folder)? {
         let Ok(entry) = entry else { continue };
         let Some(name) = entry.file_name().to_str().map(str::to_string) else {
             continue;
         };
-        if !log_scan::is_log_file(&name) || !fs::metadata(entry.path()).is_ok_and(|m| m.is_file()) {
+        if !log_scan::is_log_file(&name) {
             continue;
         }
-        if newest.as_ref().is_none_or(|(n, _)| name > *n) {
-            newest = Some((name, entry.path()));
+        let path = entry.path();
+        match fs::metadata(&path) {
+            Ok(meta) if meta.is_file() => {
+                if newest
+                    .as_ref()
+                    .is_none_or(|(n, _)| newer_log_name(&name, n))
+                {
+                    newest = Some((name, path));
+                }
+            }
+            Ok(_) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => {
+                if unread
+                    .as_ref()
+                    .is_none_or(|(n, _)| newer_log_name(&name, n))
+                {
+                    unread = Some((name, e));
+                }
+            }
+        }
+    }
+    // If a file newer than `newest` couldn't be stat'd, return the error instead of falling back
+    // to an older file.
+    if let Some((name, err)) = unread {
+        if newest
+            .as_ref()
+            .is_none_or(|(n, _)| !newer_log_name(n, &name))
+        {
+            return Err(err);
         }
     }
     Ok(newest.map(|(_, path)| path))
@@ -1626,5 +1717,43 @@ mod tests {
                 never_sent
             )
             .is_err());
+    }
+
+    #[test]
+    fn timestamped_logs_beat_stray_log_names_as_live() {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), NAME, EXAMPLE, Duration::ZERO);
+        write(dir.path(), "Log-notes.txt", "notes\n", Duration::ZERO);
+        assert_eq!(
+            newest_log(dir.path()).unwrap().unwrap().file_name(),
+            Some(std::ffi::OsStr::new(NAME))
+        );
+        let mut tracker = Tracker::default();
+        tracker
+            .poll(
+                dir.path(),
+                Instant::now(),
+                SystemTime::now(),
+                EPOCH,
+                never_sent,
+            )
+            .unwrap();
+        assert_eq!(tracker.live(), Some(NAME));
+        assert!(matches!(tracker.live_log().live, Live::Read(..)));
+    }
+
+    #[test]
+    fn has_failures_until_retries_are_forgotten() {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), NAME, EXAMPLE, Duration::ZERO);
+        let mut tracker = Tracker::default();
+        let now = Instant::now();
+        tracker
+            .poll(dir.path(), now, SystemTime::now(), EPOCH, never_sent)
+            .unwrap();
+        tracker.failed(NAME, now, None, "offline".into());
+        assert!(tracker.has_failures());
+        tracker.forget_retries();
+        assert!(!tracker.has_failures());
     }
 }

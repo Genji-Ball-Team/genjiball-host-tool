@@ -125,9 +125,12 @@ pub struct Filled {
     pub skipped: usize,
 }
 
-/// A name the Workshop can write in a `Custom String`: `{` and `}` are placeholders there.
+/// A name the Workshop can write in a `Custom String`: `{` and `}` are placeholders there, and
+/// control characters (like line breaks) would break the rule's syntax.
 fn fits(text: &str) -> bool {
-    !text.contains(['{', '}']) && text.chars().count() <= CUSTOM_STRING_MAX_CHARS
+    !text.contains(['{', '}'])
+        && !text.chars().any(char::is_control)
+        && text.chars().count() <= CUSTOM_STRING_MAX_CHARS
 }
 
 /// `Custom String("<text>")`, with `"` and `\` escaped.
@@ -281,6 +284,11 @@ const DATA_CENTER_SETTING: &str = "Data Center Preference:";
 /// host). The line goes first in the `lobby` block of the code's `settings`, in its indentation;
 /// one already there is replaced. Everything else, line endings included, stays as it was.
 pub fn set_data_center(code: &str, name: Option<&str>) -> Result<String, String> {
+    if let Some(name) = name {
+        if name.chars().any(char::is_control) {
+            return Err("That data center name can't be written into the Workshop code".into());
+        }
+    }
     let lines: Vec<&str> = code.split_inclusive('\n').collect();
     let text = |line: &str| line.trim_end_matches(['\r', '\n']).to_string();
     let eol = lines
@@ -292,13 +300,20 @@ pub fn set_data_center(code: &str, name: Option<&str>) -> Result<String, String>
         .iter()
         .position(|l| text(l).trim() == "settings")
         .ok_or("The release's code has no settings")?;
-    let mut depth = 0;
+    let mut depth: usize = 0;
+    let mut opened = false;
     let mut lobby = None;
     for (i, line) in lines.iter().enumerate().skip(settings + 1) {
         match text(line).trim() {
-            "{" => depth += 1,
+            "{" => {
+                depth += 1;
+                opened = true;
+            }
             "}" => {
-                depth -= 1;
+                if !opened {
+                    break;
+                }
+                depth = depth.saturating_sub(1);
                 if depth == 0 {
                     break;
                 }
@@ -316,9 +331,22 @@ pub fn set_data_center(code: &str, name: Option<&str>) -> Result<String, String>
     if lines.get(open).map(|l| text(l)).as_deref().map(str::trim) != Some("{") {
         return Err("The lobby settings in the release's code don't open with {".into());
     }
-    let close = (open + 1..lines.len())
-        .find(|&i| text(lines[i]).trim() == "}")
-        .ok_or("The lobby settings in the release's code never end")?;
+    let mut lobby_depth: usize = 1;
+    let mut close = None;
+    for (i, line) in lines.iter().enumerate().skip(open + 1) {
+        match text(line).trim() {
+            "{" => lobby_depth += 1,
+            "}" => {
+                lobby_depth -= 1;
+                if lobby_depth == 0 {
+                    close = Some(i);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let close = close.ok_or("The lobby settings in the release's code never end")?;
 
     let indent: String = text(lines[open])
         .chars()

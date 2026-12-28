@@ -119,7 +119,8 @@ fn round_start(event: &str) -> Option<u32> {
     let mut fields = event.strip_prefix("ROUND_START|")?.splitn(3, '|');
     let (_time, round) = (fields.next()?, fields.next()?);
     fields.next()?;
-    round.parse().ok()
+    let round: u32 = round.parse().ok()?;
+    (round >= 1).then_some(round)
 }
 
 /// A `SIT_OUT|time|id|on` event: the player id, and whether they start sitting out (`1`) or
@@ -144,8 +145,9 @@ fn leave(event: &str) -> Option<u32> {
         .ok()
 }
 
-/// The event part of a line: the Workshop's `[hh:mm:ss] ` prefix stripped, if it's there.
+/// The event part of a line: leading UTF-8 BOM and the Workshop's `[hh:mm:ss] ` prefix stripped.
 pub fn event(line: &str) -> &str {
+    let line = line.strip_prefix('\u{FEFF}').unwrap_or(line);
     let line = line.trim_end_matches('\r');
     match line
         .strip_prefix('[')
@@ -198,6 +200,7 @@ fn end_sit_out(found: &mut Scan) {
 /// What's in these lines, and the key of the match the last of them is in.
 fn read(text: &str) -> (Scan, Option<&str>) {
     let mut found = Scan::default();
+    let mut in_match = false;
     let mut current = None;
     // The ids the current match gave the lobby host (`JOIN` with `host` `1`: a new one each time
     // they come back), and the one sitting out.
@@ -206,6 +209,7 @@ fn read(text: &str) -> (Scan, Option<&str>) {
     for line in text.lines().map(event) {
         if line.starts_with("GBR|") {
             found.ranked = true;
+            in_match = true;
             // A match that stopped without `MATCH_END`: the host doesn't sit out in the next one.
             end_sit_out(&mut found);
             hosts.clear();
@@ -224,6 +228,9 @@ fn read(text: &str) -> (Scan, Option<&str>) {
                 });
             }
         } else if line.starts_with("MATCH_END|") {
+            if !in_match {
+                continue;
+            }
             found.match_ends += 1;
             end_sit_out(&mut found);
             sitting = None;
@@ -237,6 +244,9 @@ fn read(text: &str) -> (Scan, Option<&str>) {
                     t.ended = true;
                 }
             }
+            in_match = false;
+            current = None;
+            hosts.clear();
         } else if let Some((id, on)) = sit_out(line) {
             // Only the lobby host's: while they're in spectator, the game's host is someone else.
             if let Some(key) = current.filter(|_| hosts.contains(&id)) {
@@ -258,6 +268,7 @@ fn read(text: &str) -> (Scan, Option<&str>) {
                 }
             }
         } else if let Some(id) = leave(line) {
+            hosts.retain(|&h| h != id);
             // The game logs no `0` for a host who leaves or moves to spectator while sitting out.
             if sitting == Some(id) {
                 end_sit_out(&mut found);
@@ -275,6 +286,9 @@ fn read(text: &str) -> (Scan, Option<&str>) {
                 }
             }
         } else if let Some(fields) = line.strip_prefix("JOIN|") {
+            if !in_match {
+                continue;
+            }
             // `JOIN|time|id|name|host`, and maybe fields a newer game appends.
             let mut fields = fields.split('|').skip(1);
             let id = fields.next().and_then(|id| id.parse::<u32>().ok());
@@ -283,7 +297,9 @@ fn read(text: &str) -> (Scan, Option<&str>) {
                 found.players.push(name.to_string());
             }
             if let (Some(id), Some("1")) = (id, fields.next()) {
-                hosts.push(id);
+                if !hosts.contains(&id) {
+                    hosts.push(id);
+                }
             }
         }
     }
@@ -292,26 +308,23 @@ fn read(text: &str) -> (Scan, Option<&str>) {
 
 /// Every round started in `text`, with the line the game may be halfway through writing once its
 /// round is written in full (`round_start`): what has already started when the host turns AFK on.
+#[cfg(test)]
 pub fn round_starts(text: &str) -> Vec<RoundStart> {
+    live_scan(text).round_starts
+}
+
+/// What's in the live log `text` read right now (the host's AFK switch): `scan`, with a half-written
+/// trailing `ROUND_START` included once its round is written in full.
+pub fn live_scan(text: &str) -> Scan {
     let complete = complete_text(text);
-    let (found, current) = read(complete);
-    let mut starts = found.round_starts;
+    let (mut found, current) = read(complete);
     if let (Some(round), Some(key)) = (round_start(event(&text[complete.len()..])), current) {
-        starts.push(RoundStart {
+        found.round_starts.push(RoundStart {
             match_key: key.to_string(),
             round,
         });
     }
-    starts
-}
-
-/// What's in the live log `text` read right now (the host's AFK switch): `scan`, with its round
-/// starts from `round_starts`, so a round whose `ROUND_START` is being written counts.
-pub fn live_scan(text: &str) -> Scan {
-    Scan {
-        round_starts: round_starts(text),
-        ..scan(text)
-    }
+    found
 }
 
 /// Whether Overwatch would have named a Workshop log this.
@@ -632,6 +645,49 @@ ROUND_END|3|1|1|WIN
         assert!(
             chrono::DateTime::parse_from_rfc3339(&header).is_ok(),
             "{header}"
+        );
+    }
+
+    #[test]
+    fn handles_bom_post_match_end_pre_gbr_and_round_zero() {
+        // Leading UTF-8 BOM before line-1 GBR.
+        let with_bom =
+            "\u{FEFF}GBR|1.00|2|1.3.3R|111\nROUND_START|2.00|0|1\nROUND_START|3.00|1|1\n";
+        let found = scan(with_bom);
+        assert!(found.ranked);
+        assert_eq!(found.match_keys, ["111"]);
+        assert_eq!(
+            found.round_starts,
+            [RoundStart {
+                match_key: "111".into(),
+                round: 1
+            }]
+        );
+
+        // Pre-GBR MATCH_END is ignored; post-MATCH_END SIT_OUT doesn't start a new sit-out;
+        // a departed host id can't end a rejoined host's sit-out.
+        let log = "\
+MATCH_END|0.50|TIME
+GBR|1.00|2|1.3.3R|222
+JOIN|1.10|1|Host|1
+LEAVE|1.20|1
+JOIN|1.30|2|Host|1
+SIT_OUT|1.40|2|1
+SIT_OUT|1.50|1|0
+ROUND_START|2.00|1|2
+MATCH_END|3.00|ROUNDS
+SIT_OUT|3.50|2|1
+";
+        let found = scan(log);
+        assert_eq!(found.match_ends, 1);
+        assert!(found.sitting_out().is_none());
+        assert_eq!(
+            found.sit_outs,
+            [SitOut {
+                match_key: "222".into(),
+                after_round: 0,
+                until: Some(1),
+            }]
         );
     }
 }

@@ -403,6 +403,9 @@ async fn save_token(
     if token.is_empty() {
         return Err("Paste the host token an admin gave you".into());
     }
+    if !token.bytes().all(|b| (0x21..=0x7e).contains(&b)) {
+        return Err("That doesn't look like a host token: remove spaces or invisible characters and paste it again".into());
+    }
     let settings = store.get();
     let server_url = settings.server_url().to_string();
     let timeout = settings.request_timeout();
@@ -503,22 +506,28 @@ fn current_log_folder(store: &Store) -> Result<PathBuf, String> {
 /// A log's complete lines for the match view, by file name in the log folder in use (`match_log`).
 /// No text when the window already has it at that size (`known`).
 #[tauri::command]
-fn read_match_log(
+async fn read_match_log(
     file: String,
     known: Option<match_log::Known>,
-    store: State<Store>,
+    store: State<'_, Store>,
 ) -> Result<match_log::LogText, String> {
-    match_log::read(&current_log_folder(&store)?, &file, known.as_ref())
+    let folder = current_log_folder(&store)?;
+    tauri::async_runtime::spawn_blocking(move || match_log::read(&folder, &file, known.as_ref()))
+        .await
+        .map_err(|e| format!("Couldn't read the match log: {e}"))?
 }
 
 /// The live log (the newest in the log folder) for the match view's current match; `None` while
 /// there's no log.
 #[tauri::command]
-fn read_live_log(
+async fn read_live_log(
     known: Option<match_log::Known>,
-    store: State<Store>,
+    store: State<'_, Store>,
 ) -> Result<Option<match_log::LogText>, String> {
-    match_log::read_live(&current_log_folder(&store)?, known.as_ref())
+    let folder = current_log_folder(&store)?;
+    tauri::async_runtime::spawn_blocking(move || match_log::read_live(&folder, known.as_ref()))
+        .await
+        .map_err(|e| format!("Couldn't read the live log: {e}"))?
 }
 
 /// Windows' snap layouts, for the title bar's maximise button (`snap.rs`).
@@ -529,8 +538,11 @@ fn show_snap_layouts(window: tauri::WebviewWindow) {
 
 /// The live log's name and when it last grew, for Home; `None` while there's none.
 #[tauri::command]
-fn get_live_file(store: State<Store>) -> Result<Option<match_log::LiveFile>, String> {
-    match_log::live_file(&current_log_folder(&store)?)
+async fn get_live_file(store: State<'_, Store>) -> Result<Option<match_log::LiveFile>, String> {
+    let folder = current_log_folder(&store)?;
+    tauri::async_runtime::spawn_blocking(move || match_log::live_file(&folder))
+        .await
+        .map_err(|e| format!("Couldn't read the log folder: {e}"))?
 }
 
 /// Tries a failed upload again now, through the upload queue.
@@ -623,6 +635,7 @@ fn set_advanced(
     store: State<Store>,
     uploader: State<Uploader>,
     lobby: State<LiveLobby>,
+    tourneys: State<Tourneys>,
 ) -> Result<AppState, String> {
     let values = settings::normalize_advanced(&values)?;
     store.update(|s| s.replace_advanced(values.clone()))?;
@@ -630,6 +643,7 @@ fn set_advanced(
     // The next poll starts now, with the new values.
     uploader.wake();
     lobby.changed();
+    tourneys.refresh();
     Ok(app_state(&app, &store))
 }
 
@@ -719,26 +733,39 @@ struct DebugInfo {
 }
 
 #[tauri::command]
-fn get_debug(store: State<Store>, uploader: State<Uploader>) -> DebugInfo {
+async fn get_debug(
+    store: State<'_, Store>,
+    uploader: State<'_, Uploader>,
+) -> Result<DebugInfo, String> {
     let settings = store.get();
-    let folder = settings.existing_log_folder();
-    let folder = folder.as_ref().map(|f| f.path.as_path());
-    let (events, events_error) =
-        match folder.map(|f| debug::live_events(f, config::DEBUG_EVENTS_SHOWN)) {
-            None => (
-                None,
-                Some("The Workshop log folder isn't there yet".to_string()),
-            ),
-            Some(Ok(events)) => (events, None),
-            // Locked for a moment while the game writes it: the next refresh reads it.
-            Some(Err(e)) => (None, Some(format!("Couldn't read the newest log: {e}"))),
-        };
-    DebugInfo {
-        queue: uploader.queue(settings.server_url(), folder),
-        uploads: uploader.recent(),
+    let server_url = settings.server_url().to_string();
+    let folder = settings.existing_log_folder().map(|f| f.path);
+    let queue = uploader.queue(&server_url, folder.as_deref());
+    let uploads = uploader.recent();
+    let (events, events_error) = match folder {
+        None => (
+            None,
+            Some("The Workshop log folder isn't there yet".to_string()),
+        ),
+        Some(path) => {
+            let res = tauri::async_runtime::spawn_blocking(move || {
+                debug::live_events(&path, config::DEBUG_EVENTS_SHOWN)
+            })
+            .await
+            .map_err(|e| format!("Couldn't read the newest log: {e}"))?;
+            match res {
+                Ok(events) => (events, None),
+                // Locked for a moment while the game writes it: the next refresh reads it.
+                Err(e) => (None, Some(format!("Couldn't read the newest log: {e}"))),
+            }
+        }
+    };
+    Ok(DebugInfo {
+        queue,
+        uploads,
         events,
         events_error,
-    }
+    })
 }
 
 /// Whether the tool looks for updates by itself, and the channel it reads (`None`: the default).
@@ -821,10 +848,19 @@ async fn export_diagnostics(
     let config_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     let log_dir = app.path().app_log_dir().ok();
     let workshop = settings.existing_log_folder();
-    // Blanked out wherever they turn up. Tokens never go in these files; this makes sure.
+    // Blanked out wherever they turn up. Tokens never go in these files; this makes sure — even
+    // for other servers stored in the fallback file or upload history.
+    let mut servers = vec![
+        settings.server_url().to_string(),
+        config::DEFAULT_SERVER_URL.to_string(),
+    ];
+    servers.extend(store.tokens.fallback_servers());
+    servers.extend(uploader.recorded_servers());
+    servers.sort();
+    servers.dedup();
     let mut secrets = Vec::new();
-    for server_url in [settings.server_url(), config::DEFAULT_SERVER_URL] {
-        if let Ok(Some(token)) = store.tokens.get(server_url) {
+    for server_url in servers {
+        if let Ok(Some(token)) = store.tokens.get(&server_url) {
             secrets.push(token);
         }
     }
@@ -1190,16 +1226,25 @@ fn screenshot_folder(store: &Store) -> Result<PathBuf, String> {
 
 /// The newest image in the screenshots folder, `None` when it has none.
 #[tauri::command]
-fn newest_screenshot(store: State<Store>) -> Result<Option<tourney::ScreenshotFile>, String> {
-    tourney::newest_screenshot(&screenshot_folder(&store)?)
-        .map_err(|e| format!("Couldn't read the screenshots folder: {e}"))
+async fn newest_screenshot(
+    store: State<'_, Store>,
+) -> Result<Option<tourney::ScreenshotFile>, String> {
+    let folder = screenshot_folder(&store)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        tourney::newest_screenshot(&folder)
+            .map_err(|e| format!("Couldn't read the screenshots folder: {e}"))
+    })
+    .await
+    .map_err(|e| format!("Couldn't read the screenshots folder: {e}"))?
 }
 
 /// An image the host picked, dropped or was offered, for its preview: its bytes, only if it's an
 /// image the server takes (`tourney::read_screenshot`).
 #[tauri::command]
-fn read_screenshot(path: PathBuf) -> Result<tauri::ipc::Response, String> {
-    let (bytes, _) = tourney::read_screenshot(&path)?;
+async fn read_screenshot(path: PathBuf) -> Result<tauri::ipc::Response, String> {
+    let (bytes, _) = tauri::async_runtime::spawn_blocking(move || tourney::read_screenshot(&path))
+        .await
+        .map_err(|e| format!("Couldn't read the screenshot: {e}"))??;
     Ok(tauri::ipc::Response::new(bytes))
 }
 
@@ -1380,8 +1425,13 @@ fn show_window(app: &tauri::AppHandle) {
 fn tray(app: &tauri::App) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let title = app
+        .config()
+        .product_name
+        .clone()
+        .unwrap_or_else(|| app.package_info().name.clone());
     let mut tray = TrayIconBuilder::new()
-        .tooltip(app.package_info().name.clone())
+        .tooltip(title)
         .menu(&Menu::with_items(app, &[&open, &quit])?)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {

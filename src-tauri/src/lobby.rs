@@ -103,10 +103,13 @@ pub fn listed(names: &[String], host: Option<usize>, afk: bool) -> Vec<String> {
         .collect()
 }
 
-/// A player's name as a heartbeat lists it: cut to what the server takes, and their id should the
-/// log have none (the server takes no empty name).
+/// A player's name as a heartbeat lists it: control characters removed, cut to what the server
+/// takes, and their id should the log have none (the server takes no empty name).
 fn player_name(id: &str, name: &str) -> String {
     let name: String = name
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect::<String>()
         .trim()
         .chars()
         .take(config::LOBBY_PLAYER_NAME_MAX_CHARS)

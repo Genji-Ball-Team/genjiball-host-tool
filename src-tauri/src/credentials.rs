@@ -85,6 +85,13 @@ impl<S: CredentialStore> Tokens<S> {
         stored
     }
 
+    /// Server URLs that have an entry in the DPAPI fallback file, if it can be read.
+    pub fn fallback_servers(&self) -> Vec<String> {
+        read_file(&self.fallback)
+            .map(|tokens| tokens.into_keys().collect())
+            .unwrap_or_default()
+    }
+
     fn remove_from_file(&self, server_url: &str) -> Result<(), String> {
         let mut tokens = read_file(&self.fallback)?;
         if tokens.remove(server_url).is_some() {

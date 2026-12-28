@@ -52,9 +52,13 @@ impl<S: CredentialStore> Tokens<S> {
                     .map(Some)
                     .map_err(|_| "The saved host token is damaged. Enter it again".into())
             }
-            // A native read error still falls through to no token, as it does when the
-            // credential store cannot be reached from a non-interactive session.
-            None => Ok(self.store.get(server_url).ok().flatten()),
+            // A credential store that can't be reached (a non-interactive session) has no token
+            // for us: the store says so itself (`Keyring::get`), so a token entered there goes in
+            // the file. Any other read error is shown, not taken for "no token".
+            None => self
+                .store
+                .get(server_url)
+                .map_err(|e| format!("Couldn't read the host token: {e}")),
         }
     }
 
@@ -103,6 +107,10 @@ impl CredentialStore for Keyring {
         match entry(server_url)?.get_password() {
             Ok(token) => Ok(Some(token)),
             Err(Error::NoEntry) => Ok(None),
+            // Out of reach from this session (Windows' `ERROR_NO_SUCH_LOGON_SESSION`: SSH, some
+            // agent shells): it holds no token we can use, so there's none, and one saved here
+            // goes in the DPAPI file.
+            Err(Error::NoStorageAccess(_)) => Ok(None),
             Err(e) => Err(format!("the credential store couldn't read it ({e})")),
         }
     }
@@ -182,10 +190,15 @@ pub mod fake {
         pub tokens: std::sync::Mutex<BTreeMap<String, String>>,
         pub full: bool,
         pub delete_fails: bool,
+        /// Reading answers this error.
+        pub read_error: Option<String>,
     }
 
     impl CredentialStore for FakeStore {
         fn get(&self, server_url: &str) -> Result<Option<String>, String> {
+            if let Some(e) = &self.read_error {
+                return Err(e.clone());
+            }
             Ok(self.tokens.lock().unwrap().get(server_url).cloned())
         }
 
@@ -359,5 +372,28 @@ mod tests {
         tokens.set(url, "store-token").unwrap();
         assert_eq!(tokens.get(url).unwrap().as_deref(), Some("store-token"));
         assert!(!tokens.fallback.exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_store_that_cant_be_read_is_an_error_not_no_token() {
+        let dir = tempfile::tempdir().unwrap();
+        let url = "https://genjiball.us";
+        let mut tokens = Tokens {
+            store: FakeStore {
+                read_error: Some("the credential store couldn't read it (failure)".into()),
+                ..FakeStore::default()
+            },
+            fallback: dir.path().join("tokens.json"),
+        };
+        let error = tokens.get(url).unwrap_err();
+        assert!(error.starts_with("Couldn't read the host token"), "{error}");
+        // A token in the fallback file is still read: it comes first.
+        tokens.store.full = true;
+        tokens.set(url, "file-token").unwrap();
+        assert_eq!(tokens.get(url).unwrap().as_deref(), Some("file-token"));
+        // No entry is no token.
+        tokens.store.read_error = None;
+        assert_eq!(tokens.get("https://test.genjiball.us").unwrap(), None);
     }
 }

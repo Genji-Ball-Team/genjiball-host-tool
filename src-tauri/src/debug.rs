@@ -3,7 +3,6 @@
 //! and never the token: `UploadInfo::headers` leaves it out.
 
 use std::collections::VecDeque;
-use std::fs;
 use std::io;
 use std::path::Path;
 
@@ -111,7 +110,8 @@ pub fn live_events(folder: &Path, count: usize) -> io::Result<Option<LiveEvents>
     let Some(path) = watcher::newest_log(folder)? else {
         return Ok(None);
     };
-    let bytes = fs::read(&path)?;
+    // Only its end, where the last lines are: a huge log isn't read whole each poll.
+    let bytes = watcher::read_tail(&path, config::LIVE_READ_MAX_BYTES)?;
     let text = String::from_utf8_lossy(log_scan::complete_lines(&bytes));
     let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
     Ok(Some(LiveEvents {
@@ -129,6 +129,7 @@ pub fn live_events(folder: &Path, count: usize) -> io::Result<Option<LiveEvents>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     fn attempt(file: &str) -> Attempt {
         Attempt {

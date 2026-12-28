@@ -291,7 +291,8 @@ impl Run {
             quiet,
             || {
                 let (path, ..) = file.as_ref()?;
-                std::fs::read(path)
+                // Its end: the match being played now (a huge log isn't read whole each poll).
+                watcher::read_tail(path, config::LIVE_READ_MAX_BYTES)
                     .ok()
                     .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
             },

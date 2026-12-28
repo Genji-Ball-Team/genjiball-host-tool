@@ -47,8 +47,8 @@ use std::time::{Duration, SystemTime};
 use serde::{Deserialize, Serialize};
 
 use crate::log_scan::{RoundStart, SitOut};
-use crate::settings;
 use crate::watcher::{Live, Observed, Seen};
+use crate::{config, settings};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -220,13 +220,40 @@ impl Afk {
 
     /// `X-Host-Afk` for a file holding the matches `keys`: `matchKey:round,round,...` for each of
     /// them with AFK rounds, joined with `;`. `None` when none has any.
+    ///
+    /// Within the server's limits, which answer `400` to more: at most `HOST_AFK_MAX_MATCHES`
+    /// matches, the ones an AFK round was noted in last (a file with that many is a long session;
+    /// its newest matches are the ones still being played and uploaded, the older ones were sent
+    /// with earlier uploads of it), and at most `HOST_AFK_MAX_ROUNDS` rounds a match, the lowest
+    /// (the ones the server keeps when it joins two lists).
     pub fn header(&self, keys: &[String]) -> Option<String> {
-        let parts: Vec<String> = keys
+        let mut listed: Vec<(usize, &String, &Rounds)> = keys
             .iter()
-            .filter_map(|key| {
-                let rounds = &self.matches.get(key)?.rounds;
-                let list: Vec<String> = rounds.iter().map(u32::to_string).collect();
-                (!list.is_empty()).then(|| format!("{key}:{}", list.join(",")))
+            .enumerate()
+            .filter_map(|(at, key)| {
+                let rounds = self.matches.get(key)?;
+                (!rounds.rounds.is_empty()).then_some((at, key, rounds))
+            })
+            .collect();
+        // A key listed twice in the file is one match.
+        let mut once = BTreeSet::new();
+        listed.retain(|(_, key, _)| once.insert(*key));
+        if listed.len() > config::HOST_AFK_MAX_MATCHES {
+            // Newest first (ties: later in the file), then back in the file's order.
+            listed.sort_by(|a, b| b.2.at.cmp(&a.2.at).then(b.0.cmp(&a.0)));
+            listed.truncate(config::HOST_AFK_MAX_MATCHES);
+            listed.sort_by_key(|(at, _, _)| *at);
+        }
+        let parts: Vec<String> = listed
+            .iter()
+            .map(|(_, key, rounds)| {
+                let list: Vec<String> = rounds
+                    .rounds
+                    .iter()
+                    .take(config::HOST_AFK_MAX_ROUNDS)
+                    .map(u32::to_string)
+                    .collect();
+                format!("{key}:{}", list.join(","))
             })
             .collect();
         (!parts.is_empty()).then(|| parts.join(";"))
@@ -468,6 +495,48 @@ mod tests {
         assert_eq!(
             afk.header(&[KEY.into()]).as_deref(),
             Some("482913507226:4,5")
+        );
+    }
+
+    #[test]
+    fn header_keeps_to_the_server_limits() {
+        let mut afk = Afk::default();
+        // More matches than the server takes, the oldest first.
+        let total = config::HOST_AFK_MAX_MATCHES + 5;
+        let keys: Vec<String> = (0..total).map(|i| format!("{}", 100 + i)).collect();
+        for (i, key) in keys.iter().enumerate() {
+            afk.matches.insert(
+                key.clone(),
+                Rounds {
+                    rounds: [1].into(),
+                    at: 1_000 + i as u64,
+                },
+            );
+        }
+        // One match with more rounds than the server takes.
+        let many = config::HOST_AFK_MAX_ROUNDS as u32 + 3;
+        afk.matches.get_mut(&keys[total - 1]).unwrap().rounds = (1..=many).collect();
+
+        // Listed newest first in the file: the order sent is still the file's.
+        let mut file: Vec<String> = keys.iter().rev().cloned().collect();
+        file.push(keys[total - 1].clone());
+        let header = afk.header(&file).unwrap();
+        let parts: Vec<&str> = header.split(';').collect();
+        assert_eq!(parts.len(), config::HOST_AFK_MAX_MATCHES);
+        let sent: Vec<&str> = parts.iter().map(|p| p.split(':').next().unwrap()).collect();
+        let newest: Vec<&str> = keys[5..].iter().rev().map(String::as_str).collect();
+        assert_eq!(sent, newest, "the newest matches, once each");
+        let rounds: Vec<u32> = parts[0]
+            .split(':')
+            .nth(1)
+            .unwrap()
+            .split(',')
+            .map(|r| r.parse().unwrap())
+            .collect();
+        assert_eq!(
+            rounds,
+            (1..=config::HOST_AFK_MAX_ROUNDS as u32).collect::<Vec<_>>(),
+            "the lowest rounds"
         );
     }
 

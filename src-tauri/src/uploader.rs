@@ -361,7 +361,8 @@ impl Uploader {
     }
 
     /// Tries a failed upload of `file` again now, through the usual queue: its backoff is dropped
-    /// and the loop woken. A file that isn't a failed upload (it was uploaded since) is left alone.
+    /// and the loop woken. A file the server refused is sent once more (`Tracker::resend`). Any
+    /// other file (it was uploaded since) is left alone.
     pub fn retry(&self, file: String) {
         self.retries.lock().unwrap().push(file);
         self.wake();
@@ -439,6 +440,8 @@ pub fn start(app: AppHandle) {
 #[derive(Default)]
 struct Run {
     tracker: Tracker,
+    /// The server the last poll uploaded to: the watcher's retry state is about it.
+    server: Option<String>,
     /// The server and token that were turned down, so they aren't tried again. Memory only.
     rejected: Option<(String, String, bool)>,
     retrying: Option<String>,
@@ -512,6 +515,20 @@ impl Run {
         }
     }
 
+    /// A poll for `server_url`: if the last one was for another server, the backoffs, errors and
+    /// files to send again the watcher kept (`Tracker::forget_retries`) were about that one, so
+    /// they're dropped, and each file starts afresh on this server.
+    fn poll_for(&mut self, server_url: &str) {
+        if self.server.as_deref() == Some(server_url) {
+            return;
+        }
+        if self.server.is_some() {
+            self.tracker.forget_retries();
+            self.retrying = None;
+        }
+        self.server = Some(server_url.to_string());
+    }
+
     /// Whether nothing may be uploaded to `server_url` at `now`: it answered `429` and its
     /// `Retry-After` isn't over yet.
     fn held(&self, server_url: &str, now: Instant) -> bool {
@@ -566,6 +583,7 @@ impl Run {
         let refresh_every = settings.secs(&config::STATUS_REFRESH_SECS);
         let idle_every = settings.secs(&config::STATUS_IDLE_REFRESH_SECS);
         let chosen_region = settings.region.clone();
+        self.poll_for(&server_url);
         let mut status = UploadStatus {
             server_url: server_url.clone(),
             log_folder: log_folder::current(settings.log_folder.as_deref()).map(|f| f.path),
@@ -621,9 +639,21 @@ impl Run {
             self.dry_sent.clear();
             self.dry_since = None;
         }
-        // The retries the host asked for, before the poll picks what's due.
+        // The retries the host asked for, before the poll picks what's due: a failed upload drops
+        // its backoff, and a file the server refused is sent once more.
         for file in std::mem::take(&mut *uploader.retries.lock().unwrap()) {
-            self.tracker.retry(&file);
+            let refused = uploader
+                .record
+                .lock()
+                .unwrap()
+                .get(&server_url, &file)
+                .is_some_and(|s| matches!(s.answer, Answer::Refused { .. }));
+            if refused {
+                log::info!("Sending {file} again, as asked: the server refused it before");
+                self.tracker.resend(&file);
+            } else {
+                self.tracker.retry(&file);
+            }
         }
         let poll = {
             let record = uploader.record.lock().unwrap();
@@ -2010,5 +2040,41 @@ ROUND_START|8|3|1,2
             "{:?}",
             uploader.recent()
         );
+    }
+
+    #[test]
+    fn another_server_drops_the_backoff_of_the_last() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut run = Run::default();
+        let file = due(dir.path(), EXAMPLE);
+        let poll = |run: &mut Run| {
+            run.tracker
+                .poll(
+                    dir.path(),
+                    Instant::now(),
+                    SystemTime::now(),
+                    SystemTime::UNIX_EPOCH,
+                    |_| None,
+                )
+                .unwrap()
+        };
+        run.poll_for("https://test.genjiball.us");
+        poll(&mut run);
+        let hour = Some(Duration::from_secs(3600));
+        run.tracker
+            .failed(&file.name, Instant::now(), hour, "down".into());
+        run.retrying = Some("down".into());
+        // The same server: still held.
+        run.poll_for("https://test.genjiball.us");
+        assert!(poll(&mut run).due.is_empty());
+        assert!(run.retrying.is_some());
+
+        run.poll_for("https://genjiball.us");
+        assert_eq!(poll(&mut run).due, [file]);
+        assert_eq!(run.retrying, None);
+        assert!(matches!(
+            run.tracker.queue()[0].state,
+            watcher::QueueState::Due
+        ));
     }
 }

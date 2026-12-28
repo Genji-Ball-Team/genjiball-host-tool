@@ -556,8 +556,11 @@ pub fn save(path: &Path, settings: &Settings) -> Result<(), String> {
 
 /// Writes `value` to a temporary file next to `path`, then moves it over, so a crash mid-write
 /// never leaves half a file. Every JSON file the tool keeps is written through here. The
-/// temporary file's name is this write's own, so two writes at once never share one.
+/// temporary file's name is this write's own, so two writes at once never share one. The
+/// temporary file is flushed to the disk before the move, so a power cut right after it can't
+/// leave the new name pointing at an empty or half-written file.
 pub fn save_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
+    use std::io::Write;
     static WRITES: AtomicU64 = AtomicU64::new(0);
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| format!("Couldn't create {}: {e}", dir.display()))?;
@@ -565,7 +568,14 @@ pub fn save_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
     let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
     let write = WRITES.fetch_add(1, Ordering::Relaxed);
     let tmp = path.with_extension(format!("json.{}-{write}.tmp", std::process::id()));
-    fs::write(&tmp, text).map_err(|e| format!("Couldn't write {}: {e}", tmp.display()))?;
+    let written = fs::File::create(&tmp).and_then(|mut file| {
+        file.write_all(text.as_bytes())?;
+        file.sync_all()
+    });
+    written.map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("Couldn't write {}: {e}", tmp.display())
+    })?;
     fs::rename(&tmp, path).map_err(|e| {
         let _ = fs::remove_file(&tmp);
         format!("Couldn't write {}: {e}", path.display())
@@ -673,6 +683,23 @@ mod tests {
         assert_eq!(load(&path).unwrap(), settings);
         // No temporary file left behind.
         assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_save_that_fails_leaves_the_file_and_no_temporary_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("uploads.json");
+        save_json(&path, &vec![1, 2, 3]).unwrap();
+        // Replaced whole by the next save.
+        save_json(&path, &vec![4]).unwrap();
+        let read: Vec<u32> = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(read, [4]);
+        // A directory in the way: the move fails, and the temporary file goes.
+        let blocked = dir.path().join("blocked.json");
+        fs::create_dir(&blocked).unwrap();
+        fs::write(blocked.join("inside"), "x").unwrap();
+        assert!(save_json(&blocked, &vec![1]).is_err());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
     }
 
     #[test]

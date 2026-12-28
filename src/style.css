@@ -201,6 +201,7 @@ main {
   flex: none;
   width: 1.1rem;
   height: 1.1rem;
+  pointer-events: none;
 }
 .brand-mark circle {
   fill: var(--green);
@@ -223,6 +224,13 @@ main {
   color: var(--muted);
   font-size: var(--small-size);
   white-space: nowrap;
+}
+.connection > * {
+  pointer-events: none;
+}
+#titlebar-state-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .connection[data-tone="neutral"] {
   --tone: var(--muted);
@@ -319,6 +327,16 @@ main {
   }
   #settings-tabs > .gb-tabs-list {
     padding-inline: 1rem;
+  }
+  .hotkeys {
+    grid-template-columns: 1fr auto;
+    gap: 0.3rem 0.5rem;
+  }
+  .hotkeys label {
+    grid-column: 1 / -1;
+  }
+  .hotkeys input.hotkey {
+    width: 100%;
   }
 }
 
@@ -1085,6 +1103,11 @@ pre.raw {
   border-radius: 0 var(--r) var(--r) 0;
   background: color-mix(in srgb, var(--down) 10%, var(--panel));
   font-size: var(--compact-size);
+}
+.problems li.hint {
+  border-left-color: var(--muted);
+  background: var(--panel);
+  color: var(--soft);
 }
 .problems li + li {
   margin-top: 0.35rem;

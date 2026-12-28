@@ -34,8 +34,9 @@ export function shortcut(keys: Keys): Shortcut | null {
     const view = views[Number(digit) - 1];
     return view ? { kind: "view", view } : null;
   }
-  if (ctrl && keys.shiftKey && keys.code === "KeyC") return { kind: "copyRankedCode" };
-  if (ctrl && browserCtrlKeys.has(keys.key.toLowerCase())) return { kind: "block" };
+  if (ctrl && keys.shiftKey && !keys.altKey && keys.code === "KeyC")
+    return { kind: "copyRankedCode" };
+  if (ctrl && !keys.altKey && browserCtrlKeys.has(keys.key.toLowerCase())) return { kind: "block" };
   if (browserKeys.has(keys.key)) return { kind: "block" };
   // Back and forward.
   if (keys.altKey && (keys.key === "ArrowLeft" || keys.key === "ArrowRight"))
@@ -74,6 +75,7 @@ export function setupDesktop(actions: {
   copyRankedCode(): void;
 }): void {
   document.addEventListener("keydown", (event) => {
+    if (event.defaultPrevented) return;
     const found = shortcut(event);
     if (!found) return;
     // In text fields too: their editing keys (Ctrl+C, V, X, A, Z) aren't in the lists.

@@ -30,6 +30,8 @@ export interface HomeState extends HomeInput {
   lobbyLive: "idle" | "unranked" | "playing" | null;
   /** How long a log must stop growing before its match counts as over, in seconds. */
   quietSecs: number;
+  /** Whether an action is running (dynamically built buttons stay disabled). */
+  isBusy?: boolean;
 }
 
 /** Set by `setupHome`: Home draws nothing before. */
@@ -41,6 +43,9 @@ let liveFileError: string | null = null;
 let liveFileRead = false;
 /** The last upload shown, so a new one is marked once (`undefined` before the first). */
 let shownUpload: string | undefined;
+/** Cached JSON of `#home-problems` and `#home-last` so 2s polls don't drop focus when unchanged. */
+let drawnProblems = "";
+let drawnLast = "";
 
 function liveLog(state: HomeState): string {
   if (!state.logFolder) return "No Documents folder found";
@@ -103,30 +108,40 @@ export function renderHome(): void {
   el("home-region").textContent = state.region;
   el("home-log").textContent = liveLog(state);
 
-  el("home-problems").replaceChildren(
-    ...found.map((p) => {
-      const item = node("li");
-      item.append(node("span", p.text));
-      if (p.fix) {
-        const target = p.fix;
-        const button = gbButton(target.label);
-        button.addEventListener("click", () => fix(target));
-        item.append(button);
-      }
-      return item;
-    }),
-  );
+  const problemsKey = JSON.stringify(found);
+  const problemsList = el("home-problems");
+  if (problemsKey !== drawnProblems || (found.length > 0 && problemsList.childElementCount === 0)) {
+    drawnProblems = problemsKey;
+    problemsList.replaceChildren(
+      ...found.map((p) => {
+        const item = node("li", "", p.hint ? "hint" : "");
+        item.append(node("span", p.text));
+        if (p.fix) {
+          const target = p.fix;
+          const button = gbButton(target.label);
+          button.disabled = Boolean(state.isBusy);
+          button.addEventListener("click", () => fix(target));
+          item.append(button);
+        }
+        return item;
+      }),
+    );
+  }
 
   const last = el("home-last");
-  if (!state.lastUpload) {
-    last.replaceChildren(node("span", "Nothing uploaded to this server yet.", "muted"));
-  } else {
-    const { file, when, text, tone } = state.lastUpload;
-    last.replaceChildren(
-      node("span", file, "path"),
-      node("span", when, "muted"),
-      node("span", text, tone),
-    );
+  const lastKey = JSON.stringify(state.lastUpload);
+  if (lastKey !== drawnLast || last.childElementCount === 0) {
+    drawnLast = lastKey;
+    if (!state.lastUpload) {
+      last.replaceChildren(node("span", "Nothing uploaded to this server yet.", "muted"));
+    } else {
+      const { file, when, text, tone } = state.lastUpload;
+      last.replaceChildren(
+        node("span", file, "path"),
+        node("span", when, "muted"),
+        node("span", text, tone),
+      );
+    }
   }
   const upload = state.lastUpload ? `${state.lastUpload.file}|${state.lastUpload.when}` : "";
   if (shownUpload !== undefined && upload && upload !== shownUpload) flash(last);

@@ -481,11 +481,11 @@ async fn get_public(url: url::Url, timeout: Duration) -> Result<(u16, String), S
     send(client(timeout)?.get(url)).await
 }
 
-/// Sends `request`: the answer's status and body.
+/// Sends `request`: the answer's status and body, capped to `config::HTTP_RESPONSE_MAX_BYTES`.
 async fn send(request: reqwest::RequestBuilder) -> Result<(u16, String), String> {
     let response = request.send().await.map_err(unreachable)?;
     let status = response.status().as_u16();
-    let body = response.text().await.map_err(unreachable)?;
+    let body = read_text_capped(response, unreachable).await?;
     Ok((status, body))
 }
 
@@ -494,11 +494,31 @@ fn unreachable(e: reqwest::Error) -> String {
     format!("Couldn't reach the server: {}", e.without_url())
 }
 
+/// Reads an HTTP response's body up to `config::HTTP_RESPONSE_MAX_BYTES` so an oversized answer
+/// can't exhaust memory.
+pub async fn read_text_capped(
+    mut response: reqwest::Response,
+    on_error: impl Fn(reqwest::Error) -> String,
+) -> Result<String, String> {
+    let limit = config::HTTP_RESPONSE_MAX_BYTES;
+    if response.content_length().is_some_and(|n| n > limit as u64) {
+        return Err("The server's answer was too large".into());
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(&on_error)? {
+        if bytes.len().saturating_add(chunk.len()) > limit {
+            return Err("The server's answer was too large".into());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
 /// An answer's body. One that can't be read is empty when `status` is among `enough`: the
 /// status alone says all there is to say.
-async fn body_of(response: reqwest::Response, enough: &[u16]) -> Result<String, reqwest::Error> {
+async fn body_of(response: reqwest::Response, enough: &[u16]) -> Result<String, String> {
     let status = response.status().as_u16();
-    match response.text().await {
+    match read_text_capped(response, unreachable).await {
         Err(_) if enough.contains(&status) => Ok(String::new()),
         body => body,
     }
@@ -621,16 +641,14 @@ pub async fn host_tourneys(
     token: &str,
     timeout: Duration,
 ) -> Result<HostTourneys, TourneysError> {
-    let failed = |e: reqwest::Error| TourneysError::Failed {
-        message: unreachable(e),
-    };
-    let client = client(timeout).map_err(|message| TourneysError::Failed { message })?;
+    let failed = |message: String| TourneysError::Failed { message };
+    let client = client(timeout).map_err(failed)?;
     let response = client
         .get(format!("{server_url}/api/host/tourneys"))
         .bearer_auth(token)
         .send()
         .await
-        .map_err(failed)?;
+        .map_err(|e| failed(unreachable(e)))?;
     let status = response.status().as_u16();
     log::debug!("{server_url} answered {status} to the tourney list");
     let body = body_of(response, &[401, 403]).await.map_err(failed)?;
@@ -702,7 +720,8 @@ pub async fn put_screenshot(
         .map_err(unreachable)?;
     let status = response.status().as_u16();
     log::debug!("{server_url} answered {status} to the screenshot of lobby {lobby_id}");
-    let body = response.text().await.unwrap_or_default();
+    // Don't swallow `403` body errors: `not_assigned` vs revoked token is in the body.
+    let body = body_of(response, &[401, 413, 415]).await?;
     read_screenshot(status, &body)
 }
 
@@ -876,20 +895,15 @@ pub async fn upload(
         outcome,
         answer: None,
     };
-    let retry = |e: reqwest::Error| {
+    let retry = |message: String| {
         unanswered(UploadOutcome::Retry {
-            message: unreachable(e),
+            message,
             after: None,
         })
     };
     let client = match client(timeout) {
         Ok(client) => client,
-        Err(message) => {
-            return unanswered(UploadOutcome::Retry {
-                message,
-                after: None,
-            })
-        }
+        Err(message) => return retry(message),
     };
     let mut request = client
         .post(format!("{server_url}/api/upload"))
@@ -900,7 +914,7 @@ pub async fn upload(
     }
     let response = match request.send().await {
         Ok(response) => response,
-        Err(e) => return retry(e),
+        Err(e) => return retry(unreachable(e)),
     };
     let status = response.status().as_u16();
     log::debug!(
@@ -912,7 +926,7 @@ pub async fn upload(
     // `422`: only its body tells a refused file from `no_region`, which is never recorded.
     let body = match body_of(response, &[401, 403, 413]).await {
         Ok(body) => body,
-        Err(e) => return retry(e),
+        Err(message) => return retry(message),
     };
     Uploaded {
         outcome: read_upload(status, retry_after.as_deref(), &body),
@@ -1037,46 +1051,57 @@ pub async fn close_lobby(server_url: &str, token: &str, timeout: Duration) -> Lo
 }
 
 async fn lobby_request(request: reqwest::RequestBuilder, closing: bool) -> LobbyOutcome {
-    let failed = |e: reqwest::Error| LobbyOutcome::Failed {
-        message: unreachable(e),
-    };
     let response = match request.send().await {
         Ok(response) => response,
-        Err(e) => return failed(e),
+        Err(e) => {
+            return LobbyOutcome::Failed {
+                message: unreachable(e),
+            }
+        }
     };
     let status = response.status().as_u16();
     let retry_after = retry_after(&response);
     // The status alone says the token is turned down, or to wait.
     match body_of(response, &[401, 403, 429]).await {
         Ok(body) => read_lobby(status, retry_after.as_deref(), &body, closing),
-        Err(e) => failed(e),
+        Err(message) => LobbyOutcome::Failed { message },
     }
 }
 
-/// The HTTP client every request goes through (the ranked server and GitHub), with the timeout
-/// its requests get. A request taking longer than `timeout` (`config::REQUEST_TIMEOUT_SECS`, as
-/// the host set it) fails.
+/// The HTTP client every request to the ranked server goes through, with the timeout its requests
+/// get. A request taking longer than `timeout` (`config::REQUEST_TIMEOUT_SECS`, as the host set
+/// it) fails. It follows no redirect, so the host token, a log or a screenshot never goes anywhere
+/// but the server the host set.
 pub fn client(timeout: Duration) -> Result<Http, String> {
-    Ok(Http {
-        client: shared_client()?,
-        timeout,
-    })
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    let client = shared(&CLIENT, reqwest::redirect::Policy::none())?;
+    Ok(Http { client, timeout })
 }
 
-/// One `reqwest::Client` for the whole run, built at the first request: its connections (and TLS
-/// sessions) are kept and reused, rather than set up again for every request. It has no timeout
-/// of its own: each request gets the one the host set when it's made (`Http`). Only made from
-/// async code, on Tauri's one runtime, which its pooled connections belong to.
-fn shared_client() -> Result<&'static reqwest::Client, String> {
+/// The same for public downloads (GitHub's API and release files, which redirect).
+pub fn download_client(timeout: Duration) -> Result<Http, String> {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-    if let Some(client) = CLIENT.get() {
+    let client = shared(&CLIENT, reqwest::redirect::Policy::default())?;
+    Ok(Http { client, timeout })
+}
+
+/// One `reqwest::Client` for the whole run in `cell`, built at the first request: its connections
+/// (and TLS sessions) are kept and reused, rather than set up again for every request. It has no
+/// timeout of its own: each request gets the one the host set when it's made (`Http`). Only made
+/// from async code, on Tauri's one runtime, which its pooled connections belong to.
+fn shared(
+    cell: &'static OnceLock<reqwest::Client>,
+    redirects: reqwest::redirect::Policy,
+) -> Result<&'static reqwest::Client, String> {
+    if let Some(client) = cell.get() {
         return Ok(client);
     }
     let built = reqwest::Client::builder()
+        .redirect(redirects)
         .user_agent(concat!("genjiball-host-tool/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| e.to_string())?;
-    Ok(CLIENT.get_or_init(|| built))
+    Ok(cell.get_or_init(|| built))
 }
 
 /// The shared client, with the timeout each request it makes gets (`RequestBuilder::timeout`).
@@ -1113,9 +1138,6 @@ impl Http {
 
 /// Asks the server whose token this is.
 pub async fn check_token(server_url: &str, token: &str, timeout: Duration) -> TokenCheck {
-    let failed = |e: reqwest::Error| TokenCheck::Unreachable {
-        message: unreachable(e),
-    };
     let client = match client(timeout) {
         Ok(client) => client,
         Err(message) => return TokenCheck::Unreachable { message },
@@ -1127,14 +1149,18 @@ pub async fn check_token(server_url: &str, token: &str, timeout: Duration) -> To
         .await
     {
         Ok(response) => response,
-        Err(e) => return failed(e),
+        Err(e) => {
+            return TokenCheck::Unreachable {
+                message: unreachable(e),
+            }
+        }
     };
     let status = response.status().as_u16();
     log::debug!("{server_url} answered {status} to a token check");
     // The status alone says the token is turned down.
     match body_of(response, &[401, 403]).await {
         Ok(body) => read_token_check(status, &body),
-        Err(e) => failed(e),
+        Err(message) => TokenCheck::Unreachable { message },
     }
 }
 
@@ -1519,6 +1545,17 @@ mod tests {
 
     #[test]
     fn retries_everything_else() {
+        assert_eq!(
+            read_upload(
+                400,
+                None,
+                r#"{"error":"bad_request","message":"Invalid X-Host-Afk"}"#
+            ),
+            UploadOutcome::Refused {
+                error: "bad_request".into(),
+                message: "Invalid X-Host-Afk".into(),
+            }
+        );
         assert_eq!(
             read_upload(
                 429,

@@ -64,12 +64,17 @@ pub fn collect(sources: &Sources, secrets: &[String], now: DateTime<Local>) -> S
     redact(text, secrets)
 }
 
-/// `text` with every one of `secrets` (as is, and as it's escaped in JSON) replaced.
+/// `text` with every one of `secrets` (as it's escaped in JSON, and as is) replaced.
 fn redact(mut text: String, secrets: &[String]) -> String {
     for secret in secrets.iter().filter(|s| !s.is_empty()) {
         let escaped = serde_json::to_string(secret).unwrap_or_default();
-        let escaped = escaped.trim_matches('"');
-        for form in [secret.as_str(), escaped] {
+        // Strip only the outer JSON quotes, not any quotes that are part of the secret.
+        let escaped = escaped
+            .strip_prefix('"')
+            .and_then(|s| s.strip_suffix('"'))
+            .unwrap_or(&escaped);
+        // Replace the JSON-escaped form first so a secret holding `"` or `\` never eats JSON quotes.
+        for form in [escaped, secret.as_str()] {
             if !form.is_empty() {
                 text = text.replace(form, REDACTED);
             }
@@ -296,5 +301,16 @@ mod tests {
         assert!(sealed.values().all(|hex| !text.contains(hex.as_str())));
         assert!(!text.contains(config::TOKENS_FALLBACK_FILE));
         assert!(text.contains("oops [host token]"));
+    }
+
+    #[test]
+    fn redacts_secrets_with_quotes_without_breaking_json() {
+        let secret = r#"sec"ret\end""#;
+        let json = serde_json::to_string_pretty(&json!({ "leak": secret, "ok": "yes" })).unwrap();
+        let redacted = redact(json, &[secret.to_string()]);
+        let parsed: Value = serde_json::from_str(&redacted).expect("valid JSON after redaction");
+        assert_eq!(parsed["leak"], REDACTED);
+        assert_eq!(parsed["ok"], "yes");
+        assert!(!redacted.contains("sec"));
     }
 }

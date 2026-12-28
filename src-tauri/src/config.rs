@@ -122,6 +122,9 @@ pub const HOST_AFK_MAX_MATCHES: usize = 50;
 /// genjiball-ranked): the server answers `400` to more. The lowest are sent, as the server keeps.
 pub const HOST_AFK_MAX_ROUNDS: usize = 1000;
 
+/// The biggest HTTP response body the tool reads from the ranked server or GitHub.
+pub const HTTP_RESPONSE_MAX_BYTES: usize = 8 * 1024 * 1024;
+
 /// Workshop log files are `Log-<date>-<time>.txt`; anything else in the folder is left alone.
 pub const LOG_FILE_PREFIX: &str = "Log-";
 pub const LOG_FILE_SUFFIX: &str = ".txt";
@@ -315,6 +318,9 @@ pub const TOURNEY_LOOKUP_MIN_SECS: u64 = 30;
 /// The longest tourney name and lobby label the game shows on its HUD line, in characters
 /// (GenjiBall-CE `docs/tourney-rule.md`: "under 40 characters each"). Longer ones are cut.
 pub const TOURNEY_TEXT_MAX_CHARS: usize = 39;
+
+/// The longest tourney lobby key the Workshop's `Custom String` can take.
+pub const TOURNEY_LOBBY_KEY_MAX_CHARS: usize = 128;
 
 /// Where Overwatch saves screenshots, under the user's Documents folder: the default screenshots
 /// folder the verify screenshot is offered from (#10).

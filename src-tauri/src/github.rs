@@ -72,7 +72,7 @@ pub fn unreachable(e: reqwest::Error) -> String {
 
 /// Asks GitHub's API: the answer's status and body.
 pub async fn get(url: url::Url, timeout: Duration) -> Result<(u16, String), String> {
-    let response = server::client(timeout)?
+    let response = server::download_client(timeout)?
         .get(url)
         .header("Accept", "application/vnd.github+json")
         .send()
@@ -80,6 +80,6 @@ pub async fn get(url: url::Url, timeout: Duration) -> Result<(u16, String), Stri
         .map_err(unreachable)?;
     let status = response.status().as_u16();
     log::debug!("GitHub answered {status}");
-    let body = response.text().await.map_err(unreachable)?;
+    let body = server::read_text_capped(response, unreachable).await?;
     Ok((status, body))
 }

@@ -200,8 +200,16 @@ async fn find(pin: Option<&str>, timeout: Duration) -> Result<Release, String> {
 }
 
 async fn download(release: Release, timeout: Duration) -> Result<String, String> {
-    let response = server::client(timeout)?
-        .get(&release.asset_url)
+    let url = url::Url::parse(&release.asset_url)
+        .map_err(|_| format!("Release {}'s download URL isn't valid", release.tag))?;
+    if url.scheme() != "https" {
+        return Err(format!(
+            "Release {}'s download URL must use https://",
+            release.tag
+        ));
+    }
+    let response = server::download_client(timeout)?
+        .get(url)
         .send()
         .await
         .map_err(github::unreachable)?;
@@ -213,7 +221,7 @@ async fn download(release: Release, timeout: Duration) -> Result<String, String>
             release.tag
         ));
     }
-    response.text().await.map_err(github::unreachable)
+    server::read_text_capped(response, github::unreachable).await
 }
 
 #[cfg(test)]

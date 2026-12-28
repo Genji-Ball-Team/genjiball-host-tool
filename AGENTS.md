@@ -53,6 +53,7 @@ Every tunable lives in `src-tauri/src/config.rs` with its default and a comment 
 
 - A `settings.json`, `tokens.json` or `uploads.json` that can't be read pauses uploads: never read it as empty or as the defaults. The uploader never writes over an unreadable `tokens.json` or `uploads.json`.
 - The token never goes in a plain file, a log, an error message, the window's state or a diagnostics export.
+- Requests to the ranked server go through `server::client`, which follows no redirect, so the token never goes to another address. Only public downloads (GitHub) use `server::download_client`.
 - Each server only gets the logs written after the tool first had a token for it (`started` in `uploads.json`, set when a token for it is first saved, folder or not). So a host who tested on test.genjiball.us and switches to genjiball.us doesn't send the test matches to the real leaderboard. Matches from before that go to a server by hand (genjiball-ranked `npm run upload`) or, for v1.3.2 logs, through the admin's legacy import.
 - Credential Manager can't be reached from a non-interactive session (SSH, some agent shells: `cmdkey` fails there too), so the tool uses the DPAPI file there. Test the Credential Manager path from a normal desktop session.
 

@@ -217,14 +217,16 @@ impl Run {
                     )
                     .await;
                     let refresh_every = settings.secs(&config::STATUS_REFRESH_SECS);
-                    self.heartbeat_answered(outcome, target, beat, now, refresh_every);
+                    // Measure `Instant::now()` after the request completes so slow timeouts don't
+                    // backdate `last_write` or shorten `hold_until`.
+                    self.heartbeat_answered(outcome, target, beat, Instant::now(), refresh_every);
                 }
             }
             Step::Close => match self.target.clone() {
                 Some(listed_on) => {
                     let outcome =
                         server::close_lobby(&listed_on.server_url, &listed_on.token, timeout).await;
-                    self.close_answered(outcome, now);
+                    self.close_answered(outcome, Instant::now());
                 }
                 None => self.schedule.forget(),
             },

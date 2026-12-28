@@ -261,7 +261,11 @@ impl Afk {
 
     /// The match an AFK round was last noted in, and its AFK rounds.
     fn latest(&self) -> Option<LatestMatch> {
-        let (key, rounds) = self.matches.iter().max_by_key(|(_, r)| r.at)?;
+        let (key, rounds) = self
+            .matches
+            .iter()
+            .filter(|(_, r)| !r.rounds.is_empty())
+            .max_by_key(|(_, r)| r.at)?;
         Some(LatestMatch {
             match_key: key.clone(),
             rounds: rounds.rounds.iter().copied().collect(),
@@ -304,6 +308,9 @@ pub struct AfkStore {
     /// The rounds started in the last read of the live log applied: they had started before
     /// anything that comes after it.
     read_starts: Vec<RoundStart>,
+    /// When manual AFK was turned on (`None` while off or sit-out-only): lets a rotated-out live
+    /// log note its final rounds if manual AFK was already on during the previous poll.
+    manual_on_since: Option<Seen>,
 }
 
 impl AfkStore {
@@ -312,6 +319,7 @@ impl AfkStore {
             Ok(afk) => (afk, None),
             Err(e) => (Afk::default(), Some(e)),
         };
+        let manual_on_since = (afk.on && !afk.sit_out).then_some(Seen::ZERO);
         Self {
             path,
             afk,
@@ -320,6 +328,7 @@ impl AfkStore {
             error,
             applied: None,
             read_starts: Vec::new(),
+            manual_on_since,
         }
     }
 
@@ -361,6 +370,7 @@ impl AfkStore {
         let applied = self.apply(live, now, keep).is_some();
         let changed = if on {
             let was = self.afk.on;
+            let was_sit_out = self.afk.sit_out;
             // Already started: the rounds in the log now, and in the last read before it.
             let mut started = self.read_starts.clone();
             let read = match live.live {
@@ -374,8 +384,12 @@ impl AfkStore {
             if !was && !read {
                 self.afk.unsettled = true;
             }
+            if !was || was_sit_out {
+                self.manual_on_since = Some(live.seen);
+            }
             changed
         } else {
+            self.manual_on_since = None;
             self.afk.turn_off()
         };
         if changed || self.unreadable {
@@ -393,6 +407,31 @@ impl AfkStore {
     /// off.
     pub fn saw(&mut self, live: Observed<'_>, now: SystemTime, keep: Duration) -> bool {
         self.apply(live, now, keep).unwrap_or(false)
+    }
+
+    /// Notes rounds from the file that was live on the previous poll (`prev_seen`) before Overwatch
+    /// started a newer log file: keeps manual AFK from dropping final rounds written between polls.
+    /// Does not follow sit-outs or advance `applied`, so the current live log still applies after.
+    pub fn saw_rotated(
+        &mut self,
+        prev_seen: Seen,
+        seen: Seen,
+        started: &[RoundStart],
+        now: SystemTime,
+    ) {
+        if self.unreadable || !self.afk.on || self.afk.sit_out || self.afk.unsettled {
+            return;
+        }
+        if self.applied.is_some_and(|last| seen <= last) {
+            return;
+        }
+        if !self.manual_on_since.is_some_and(|on_at| prev_seen >= on_at) {
+            return;
+        }
+        if self.afk.saw(started, now) {
+            self.dirty = true;
+            self.save();
+        }
     }
 
     /// `saw`, `None` when `live` began before the last observation applied.

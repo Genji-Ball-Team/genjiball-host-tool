@@ -52,9 +52,12 @@ pub fn hud_text(text: &str) -> String {
 /// isn't digits (the game logs it as is, and the server matches it as text).
 pub fn action(values: &TourneyCodeValues) -> Result<(String, Written), String> {
     let key = &values.lobby_key;
-    if key.is_empty() || !key.bytes().all(|b| b.is_ascii_digit()) {
+    if key.is_empty()
+        || key.len() > config::TOURNEY_LOBBY_KEY_MAX_CHARS
+        || !key.bytes().all(|b| b.is_ascii_digit())
+    {
         return Err(format!(
-            "The server's lobby key ({key}) isn't digits: the host tool can't put it in the code"
+            "The server's lobby key ({key}) isn't valid digits: the host tool can't put it in the code"
         ));
     }
     let written = Written {
@@ -295,21 +298,31 @@ pub fn newest_screenshot(folder: &Path) -> io::Result<Option<ScreenshotFile>> {
 }
 
 /// An image file the host picked, dropped or was offered, read for a preview and its upload:
-/// its bytes and MIME type, or why the server wouldn't take it. Its size is checked before it's
-/// read.
+/// its bytes and MIME type, or why the server wouldn't take it. Its read is capped at
+/// `SCREENSHOT_MAX_BYTES + 1` so a file growing mid-read never pulls unbounded data into memory.
 pub fn read_screenshot(path: &Path) -> Result<(Vec<u8>, &'static str), String> {
+    use std::io::Read;
     let name = path.file_name().map_or_else(
         || path.display().to_string(),
         |n| n.to_string_lossy().into(),
     );
-    let meta = fs::metadata(path).map_err(|e| format!("Couldn't read {name}: {e}"))?;
+    let file = fs::File::open(path).map_err(|e| format!("Couldn't read {name}: {e}"))?;
+    let meta = file
+        .metadata()
+        .map_err(|e| format!("Couldn't read {name}: {e}"))?;
     if !meta.is_file() {
         return Err(format!("{name} isn't a file"));
     }
     if meta.len() > config::SCREENSHOT_MAX_BYTES {
         return Err(too_big());
     }
-    let bytes = fs::read(path).map_err(|e| format!("Couldn't read {name}: {e}"))?;
+    let mut bytes = Vec::with_capacity(meta.len().min(config::SCREENSHOT_MAX_BYTES) as usize);
+    file.take(config::SCREENSHOT_MAX_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("Couldn't read {name}: {e}"))?;
+    if bytes.len() as u64 > config::SCREENSHOT_MAX_BYTES {
+        return Err(too_big());
+    }
     let kind = check_screenshot(&bytes)?;
     Ok((bytes, kind))
 }

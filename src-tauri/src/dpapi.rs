@@ -14,28 +14,38 @@ mod imp {
         CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
     };
 
-    fn blob(data: &[u8]) -> CRYPT_INTEGER_BLOB {
-        CRYPT_INTEGER_BLOB {
-            cbData: data.len() as u32,
+    fn blob(data: &[u8]) -> Result<CRYPT_INTEGER_BLOB, String> {
+        let cb_data =
+            u32::try_from(data.len()).map_err(|_| "Data is too large to encrypt".to_string())?;
+        Ok(CRYPT_INTEGER_BLOB {
+            cbData: cb_data,
             pbData: data.as_ptr() as *mut u8,
-        }
+        })
     }
 
     /// Copies the output out of the buffer Windows allocated, then frees it.
     unsafe fn take(out: CRYPT_INTEGER_BLOB) -> Vec<u8> {
-        let bytes = slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
-        LocalFree(out.pbData.cast());
+        let bytes = if out.pbData.is_null() || out.cbData == 0 {
+            Vec::new()
+        } else {
+            slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec()
+        };
+        if !out.pbData.is_null() {
+            LocalFree(out.pbData.cast());
+        }
         bytes
     }
 
     pub fn protect(data: &[u8]) -> Result<Vec<u8>, String> {
+        let input = blob(data)?;
+        let entropy = blob(super::ENTROPY)?;
         let mut out = CRYPT_INTEGER_BLOB::default();
         // SAFETY: the input blobs point at live slices for the call; `out` is freed by `take`.
         let ok = unsafe {
             CryptProtectData(
-                &blob(data),
+                &input,
                 ptr::null(),
-                &blob(super::ENTROPY),
+                &entropy,
                 ptr::null(),
                 ptr::null(),
                 CRYPTPROTECT_UI_FORBIDDEN,
@@ -52,13 +62,15 @@ mod imp {
     }
 
     pub fn unprotect(data: &[u8]) -> Result<Vec<u8>, String> {
+        let input = blob(data)?;
+        let entropy = blob(super::ENTROPY)?;
         let mut out = CRYPT_INTEGER_BLOB::default();
         // SAFETY: as in `protect`.
         let ok = unsafe {
             CryptUnprotectData(
-                &blob(data),
+                &input,
                 ptr::null_mut(),
-                &blob(super::ENTROPY),
+                &entropy,
                 ptr::null(),
                 ptr::null(),
                 CRYPTPROTECT_UI_FORBIDDEN,

@@ -128,6 +128,31 @@ impl Record {
         self.servers.get(server_url)?.get(file)
     }
 
+    /// Snapshot of `(size, match_ends)` for every file uploaded to `server_url`, so the watcher can
+    /// poll the filesystem without holding the record lock.
+    pub fn sent_summary(
+        &self,
+        server_url: &str,
+    ) -> std::collections::HashMap<String, crate::watcher::Sent> {
+        self.servers
+            .get(server_url)
+            .map(|files| {
+                files
+                    .iter()
+                    .map(|(name, s)| {
+                        (
+                            name.clone(),
+                            crate::watcher::Sent {
+                                size: s.size,
+                                match_ends: s.match_ends,
+                            },
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     pub fn put(&mut self, server_url: &str, file: &str, sent: Sent) {
         self.servers
             .entry(server_url.to_string())
@@ -181,9 +206,27 @@ impl Record {
             .any(|m| m.status == "review" || (server::is_public(&m.status) && m.match_id.is_none()))
     }
 
+    /// Every server URL known to the record (uploads or started time).
+    pub fn server_urls(&self) -> Vec<String> {
+        let mut urls: Vec<String> = self
+            .servers
+            .keys()
+            .chain(self.started.keys())
+            .cloned()
+            .collect();
+        urls.sort();
+        urls.dedup();
+        urls
+    }
+
     /// Puts the server's status now on every upload of those matches. The revision goes up when
     /// one changed.
     pub fn update_states(&mut self, server_url: &str, states: &[MatchState]) {
+        if states.is_empty() {
+            return;
+        }
+        let by_key: std::collections::HashMap<&str, &MatchState> =
+            states.iter().map(|s| (s.match_key.as_str(), s)).collect();
         let mut changed = false;
         let uploads = self
             .servers
@@ -195,10 +238,7 @@ impl Record {
                 continue;
             };
             for m in &mut answer.matches {
-                let Some(state) = states
-                    .iter()
-                    .find(|s| m.match_key.as_ref() == Some(&s.match_key))
-                else {
+                let Some(state) = m.match_key.as_deref().and_then(|k| by_key.get(k)) else {
                     continue;
                 };
                 if m.status != state.status
@@ -228,24 +268,28 @@ impl Record {
     /// brought one, and when it was first uploaded.
     pub fn known_matches(&self, server_url: &str) -> Vec<KnownMatch> {
         let mut known: Vec<KnownMatch> = Vec::new();
+        let mut index: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
         for (_, sent) in self.uploads(server_url) {
             let Answer::Answered(answer) = &sent.answer else {
                 continue;
             };
             for m in answer.matches.iter().rev() {
                 let Some(key) = &m.match_key else { continue };
-                match known.iter_mut().find(|k| &k.match_key == key) {
+                match index.get(key).copied() {
                     // An older copy: uploaded first then.
-                    Some(k) => {
-                        k.first_at = sent.at.clone();
-                        k.match_id = k.match_id.or(m.match_id);
+                    Some(i) => {
+                        known[i].first_at = sent.at.clone();
+                        known[i].match_id = known[i].match_id.or(m.match_id);
                     }
-                    None => known.push(KnownMatch {
-                        match_key: key.clone(),
-                        match_id: m.match_id,
-                        status: m.status.clone(),
-                        first_at: sent.at.clone(),
-                    }),
+                    None => {
+                        index.insert(key.clone(), known.len());
+                        known.push(KnownMatch {
+                            match_key: key.clone(),
+                            match_id: m.match_id,
+                            status: m.status.clone(),
+                            first_at: sent.at.clone(),
+                        });
+                    }
                 }
             }
         }
@@ -254,15 +298,15 @@ impl Record {
 
     /// Whether a match uploaded to `server_url` has this id on the site and is public there.
     pub fn has_public_match(&self, server_url: &str, match_id: i64) -> bool {
-        self.uploads(server_url)
-            .into_iter()
-            .any(|(_, sent)| match &sent.answer {
+        self.servers.get(server_url).is_some_and(|files| {
+            files.values().any(|sent| match &sent.answer {
                 Answer::Answered(answer) => answer
                     .matches
                     .iter()
                     .any(|m| m.match_id == Some(match_id) && server::is_public(&m.status)),
                 Answer::Refused { .. } => false,
             })
+        })
     }
 
     /// Whether a tourney match of the lobby with `lobby_key` was uploaded to `server_url` with its

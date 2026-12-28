@@ -100,11 +100,18 @@ describe("an upload's answer", () => {
     ).toBe("Waiting for an admin: something_new");
   });
 
-  it("tells a duplicate, an empty file and a refusal apart", () => {
+  it("tells a duplicate, an AFK refresh, an empty file and a refusal apart", () => {
     expect(describeAnswer(answered([match()], "duplicate"))).toEqual({
       text: "Already uploaded",
       tone: "muted",
     });
+    expect(describeAnswer(answered([match({ action: "refresh" })], "duplicate"))).toEqual({
+      text: "Accepted",
+      tone: "good",
+    });
+    expect(
+      describeAnswer(answered([match({ status: "review", reviewReasons: ["merged_names"] })])).text,
+    ).toBe("Waiting for an admin: two players with the same name were merged");
     expect(describeAnswer(answered([]))).toEqual({ text: "No match in it", tone: "muted" });
     expect(
       describeAnswer({ kind: "refused", error: "bad_log", message: "Not a ranked log" }),

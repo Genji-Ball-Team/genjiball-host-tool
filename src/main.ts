@@ -20,7 +20,14 @@ import { setupTitlebar } from "./titlebar";
 import { toast } from "./toast";
 import type { GbButton } from "./ui";
 import { renderOverlaySettings, setupOverlaySettings, type OverlayView } from "./overlay-settings";
-import { closeMatchViews, renderUploads, setupUploads, showHistoryPage } from "./uploads-view";
+import {
+  closeMatchViews,
+  redrawUploadLabels,
+  renderUploads,
+  resetUploadsView,
+  setupUploads,
+  showHistoryPage,
+} from "./uploads-view";
 import {
   describeAnswer,
   describeQueued,
@@ -28,7 +35,15 @@ import {
   type Host,
   type UploadStatus,
 } from "./uploads-model";
-import { currentView, onViewChange, setupViews, showPane, showView } from "./views";
+import {
+  currentPane,
+  currentView,
+  onPaneChange,
+  onViewChange,
+  setupViews,
+  showPane,
+  showView,
+} from "./views";
 
 /** Mirrors `AppState` in src-tauri/src/lib.rs. */
 interface AppState {
@@ -351,8 +366,10 @@ function render(): void {
     "This folder isn't there yet. Overwatch creates it with your first screenshot; if yours go elsewhere, choose that folder.",
   );
   el("screenshot-folder-reset").hidden = shots?.source !== "custom";
-  if (shots?.source === "custom" || (shots && !shots.exists))
+  const shotsNeedAttention = shots?.source === "custom" || Boolean(shots && !shots.exists);
+  if (shotsNeedAttention && !shotsAttentionShown)
     el<HTMLDetailsElement>("screenshot-settings").open = true;
+  shotsAttentionShown = shotsNeedAttention;
   tourneyContextChanged();
 
   renderRegion();
@@ -459,7 +476,7 @@ function advancedValues(): Record<string, number> {
     const text = tunableInput(t.key).value.trim();
     if (!text) continue;
     const value = Number(text);
-    if (!Number.isInteger(value) || value < 0)
+    if (!Number.isSafeInteger(value) || value < 0)
       throw new Error(`${t.label} must be a whole number of seconds`);
     values[t.key] = value;
   }
@@ -604,27 +621,69 @@ async function saveLobbyName(): Promise<void> {
   toast("Lobby name saved");
 }
 
+/** Tracks whether screenshot settings were auto-opened for the current state, so manual collapse sticks. */
+let shotsAttentionShown = false;
+
+/** Monotonic sequence for `show()`/`refresh()` so an older in-flight `get_state()` can never overwrite newer state. */
+let showSeq = 0;
+
+/** Clears cached per-server/folder/region statuses when the target changes. */
+function resetStatuses(opts: { server?: boolean; uploads?: boolean; token?: boolean }): void {
+  if (opts.server || opts.uploads) {
+    uploadStatus = null;
+    uploadRegion = null;
+    resetUploadsView();
+  }
+  if (opts.server) {
+    lobbyStatus = null;
+    el("lobby-state").textContent = "Checking…";
+    el("lobby-state").className = "muted";
+  }
+  if (opts.server || opts.token) {
+    tokenCheck = null;
+  }
+}
+
 /** Shows these settings, then the upload status for them (one sent before they were known was dropped). */
-async function show(next: AppState): Promise<void> {
+async function show(next: AppState, seq = ++showSeq): Promise<void> {
+  if (seq !== showSeq) return;
+  const prev = ready ? state : null;
+  const serverChanged = prev !== null && prev.serverUrl !== next.serverUrl;
+  const uploadsChanged =
+    serverChanged ||
+    (prev !== null &&
+      ((prev.logFolder?.path ?? null) !== (next.logFolder?.path ?? null) ||
+        prev.region !== next.region));
+  if (serverChanged || uploadsChanged)
+    resetStatuses({ server: serverChanged, uploads: uploadsChanged });
   state = next;
   ready = true;
   render();
-  const status = await invoke<UploadStatus>("get_upload_status");
+  const [status, lobby, tourneys] = await Promise.all([
+    invoke<UploadStatus>("get_upload_status"),
+    invoke<LobbyStatus>("get_lobby_status"),
+    invoke<TourneysStatus>("get_tourneys"),
+  ]);
+  if (seq !== showSeq) return;
   renderAfk(status.afk);
   showUploads(status);
-  renderLobby(await invoke<LobbyStatus>("get_lobby_status"));
-  renderTourneys(await invoke<TourneysStatus>("get_tourneys"));
+  renderLobby(lobby);
+  renderTourneys(tourneys);
   renderHome();
 }
 
 async function refresh(): Promise<void> {
-  await show(await invoke<AppState>("get_state"));
+  const seq = ++showSeq;
+  const next = await invoke<AppState>("get_state");
+  await show(next, seq);
 }
 
 /** The version whose notification the host closed with "Later". */
 let updateLater: string | null = null;
+let lastUpdateStatus: UpdateStatus | null = null;
 
 function renderUpdate(status: UpdateStatus): void {
+  lastUpdateStatus = status;
   el("update-banner").hidden = !status.available || status.available === updateLater;
   el("update-banner-text").textContent = status.available
     ? `Version ${status.available} is ready to install. You have v${state.version}.`
@@ -635,7 +694,8 @@ function renderUpdate(status: UpdateStatus): void {
   else if (status.available) line.textContent = `Version ${status.available} is available`;
   else if (status.checkedAt)
     line.textContent = `Up to date (checked ${new Date(status.checkedAt).toLocaleTimeString()})`;
-  else line.textContent = "Checking…";
+  else
+    line.textContent = ready && !state.autoUpdateCheck ? "Automatic checks are off" : "Checking…";
 }
 
 /** Actions running now. The buttons come back only when the last one ends. */
@@ -709,6 +769,8 @@ el("token-change").addEventListener("click", () => {
 el("token-forget").addEventListener("click", () => {
   void busy(async () => {
     await invoke("forget_token");
+    resetStatuses({ token: true });
+    showHost(null);
     setStatus("");
     await refresh();
   }, showTokenError);
@@ -739,10 +801,10 @@ el("server-form").addEventListener("submit", (e) => {
 let regionChange = 0;
 
 el("region").addEventListener("change", () => {
+  const change = ++regionChange;
   void busy(
     async () => {
       setRegionStatus("");
-      const change = ++regionChange;
       const region = el<HTMLSelectElement>("region").value || null;
       const next = await invoke<AppState>("set_region", { region });
       if (change !== regionChange) return;
@@ -752,6 +814,7 @@ el("region").addEventListener("change", () => {
       toast(`Region saved: ${next.region ? regionLabel(next.region) : "your home region"}`);
     },
     (m) => {
+      if (change !== regionChange) return;
       setRegionStatus(m, "bad");
       renderRegion();
     },
@@ -851,9 +914,19 @@ function watchDebugPanel(open: boolean): void {
   debugWatch = open ? watchDebug(matchViewPollSecs) : null;
 }
 
-el("debug-panel").addEventListener("toggle", () =>
-  watchDebugPanel(el<HTMLDetailsElement>("debug-panel").open),
-);
+function debugPanelVisible(): boolean {
+  return (
+    currentView() === "settings" &&
+    currentPane() === "advanced" &&
+    el<HTMLDetailsElement>("debug-panel").open
+  );
+}
+
+function syncDebugPanel(): void {
+  watchDebugPanel(ready && debugPanelVisible());
+}
+
+el("debug-panel").addEventListener("toggle", syncDebugPanel);
 function saveUpdateSettings(): void {
   void busy(
     async () => {
@@ -861,6 +934,7 @@ function saveUpdateSettings(): void {
       const autoCheck = el<HTMLInputElement>("update-auto").checked;
       const channel = el<HTMLSelectElement>("update-channel").value;
       await show(await invoke<AppState>("set_updates", { autoCheck, channel }));
+      if (lastUpdateStatus) renderUpdate(lastUpdateStatus);
       toast("Update settings saved");
     },
     (m) => {
@@ -1052,7 +1126,14 @@ el("update-check").addEventListener(
 );
 el("update-install").addEventListener(
   "click",
-  () => void busy(() => invoke("install_update"), showUpdateError),
+  () =>
+    void busy(
+      () => invoke("install_update"),
+      (m) => {
+        showUpdateError(m);
+        toast("Couldn't install the update", m);
+      },
+    ),
 );
 el("update-later").addEventListener("click", () => {
   updateLater = el("update-banner").dataset.version ?? null;
@@ -1157,6 +1238,7 @@ function homeState() {
     pollSecs: state.matchViewPollSecs,
     lobbyLive: lobbyStatus?.on ? lobbyStatus.live.kind : null,
     quietSecs: quietSecs(),
+    isBusy: running > 0,
   };
 }
 
@@ -1220,9 +1302,15 @@ setupDesktop({
   },
 });
 
-// The live log is read once the settings (its poll time) are known.
+// The live log and debug panel only read while their views are shown, once settings are known.
 onViewChange((view) => {
-  if (ready) watchLiveMatch(view === "match");
+  if (ready) {
+    watchLiveMatch(view === "match");
+    syncDebugPanel();
+  }
+});
+onPaneChange(() => {
+  if (ready) syncDebugPanel();
 });
 setupViews();
 
@@ -1241,7 +1329,8 @@ void busy(async () => {
     // AFK is the same whatever the settings, so even a status for others shows it.
     renderAfk(event.payload.afk);
     // The settings file was fixed by hand (the uploader reads it again): show what's in it now.
-    if (state.settingsError && event.payload.problem?.kind !== "settings") void refresh();
+    if (state.settingsError && event.payload.problem?.kind !== "settings")
+      void refresh().catch((err) => console.warn("Couldn't refresh:", err));
     else showUploads(event.payload);
   });
   await listen<LobbyStatus>("lobby-status", (event) => {
@@ -1250,6 +1339,7 @@ void busy(async () => {
   await listen<TourneysStatus>("tourneys-status", (event) => {
     if (!ready) return;
     renderTourneys(event.payload);
+    redrawUploadLabels();
     renderHome();
   });
   await setupTourneys(() => ({
@@ -1267,20 +1357,32 @@ void busy(async () => {
     matchViewPollSecs: state.matchViewPollSecs,
     regionLabel,
     busy,
+    isBusy: () => running > 0,
   }));
   setupOverlaySettings({ busy, show: (next) => show(next as AppState) });
   // Edit mode ended from the overlay, or with its hotkey.
   await listen("overlay-changed", () => {
-    if (ready) void refresh();
+    if (ready) void refresh().catch((err) => console.warn("Couldn't refresh overlay state:", err));
   });
   await listen<UpdateStatus>("update-status", (event) => {
     if (ready) renderUpdate(event.payload);
   });
   await refresh();
   watchLiveMatch(currentView() === "match");
+  syncDebugPanel();
   setupHome(homeState, homeFix);
   renderUpdate(await invoke<UpdateStatus>("get_update_status"));
-  if (state.hasToken) await busy(checkSaved, showTokenError);
   // First start: Home shows the setup.
-  else showView("home");
-}, showStartError);
+  if (!state.hasToken) showView("home");
+}, showStartError).then(() => {
+  // Check the saved token in the background after startup finishes so an offline server doesn't
+  // freeze every button for the request timeout.
+  if (!ready || !state.hasToken) return;
+  const checkBtn = el<HTMLButtonElement>("token-check");
+  checkBtn.disabled = true;
+  void checkSaved()
+    .catch((err) => showTokenError(errorText(err)))
+    .finally(() => {
+      checkBtn.disabled = running > 0;
+    });
+});

@@ -4,7 +4,7 @@
  * site" and "Show match". What it says is worked out in `uploads-model.ts`.
  */
 import { invoke } from "@tauri-apps/api/core";
-import { el, node } from "./dom";
+import { el, errorText, node } from "./dom";
 import { flash } from "./home-view";
 import { watchLog, type LogWatch } from "./match-view";
 import { tourneyLabel } from "./tourneys-view";
@@ -20,7 +20,7 @@ import {
   type HistoryPage,
   type UploadStatus,
 } from "./uploads-model";
-import { markView } from "./views";
+import { currentView, markView } from "./views";
 
 /** What the view needs from the rest of the window. */
 export interface UploadsContext {
@@ -30,6 +30,8 @@ export interface UploadsContext {
   regionLabel(id: string): string;
   /** Runs a button's action with the buttons disabled, and shows its error. */
   busy(action: () => Promise<void>, showError: (message: string) => void): Promise<void>;
+  /** Whether an action is currently running (`main.ts` `busy`). */
+  isBusy?: () => boolean;
 }
 
 let context: () => UploadsContext;
@@ -83,6 +85,7 @@ function span(text: string, className: string): HTMLSpanElement {
 
 function button(text: string, action: () => Promise<void>): GbButton {
   const found = gbButton(text);
+  found.disabled = context().isBusy?.() ?? false;
   found.addEventListener("click", () => {
     el("uploads-error").hidden = true;
     void context().busy(action, showUploadsError);
@@ -133,6 +136,7 @@ const shownMatches = new Map<string, { box: HTMLElement; watch: LogWatch }>();
 function matchToggle(entry: HistoryEntry, item: HTMLLIElement): GbButton {
   const open = shownMatches.has(entry.file);
   const toggle = gbButton(open ? "Hide match" : "Show match");
+  toggle.disabled = context().isBusy?.() ?? false;
   toggle.setAttribute("aria-expanded", String(open));
   toggle.addEventListener("click", () => {
     const shown = shownMatches.get(entry.file);
@@ -143,7 +147,12 @@ function matchToggle(entry: HistoryEntry, item: HTMLLIElement): GbButton {
       const box = node("div");
       shownMatches.set(entry.file, {
         box,
-        watch: watchLog(box, { kind: "file", file: entry.file }, () => context().matchViewPollSecs),
+        watch: watchLog(
+          box,
+          { kind: "file", file: entry.file },
+          () => context().matchViewPollSecs,
+          () => currentView() === "uploads",
+        ),
       });
     }
     const next = historyItem(entry);
@@ -166,7 +175,11 @@ let seenUploads: { server: string; keys: Set<string> } | null = null;
 const freshSince = new Map<string, number>();
 const freshMs = 2000;
 
+/** The last history page rendered, so tourney label updates can redraw without re-fetching. */
+let lastPage: HistoryPage | null = null;
+
 function renderHistory(page: HistoryPage): void {
+  lastPage = page;
   // Past the end gives the last page: stay there.
   historyPage = page.page;
   // A match view stops reading once its file is off the page.
@@ -202,18 +215,34 @@ function renderHistory(page: HistoryPage): void {
     : "";
 }
 
+/** Redraws the current history page when tourney lobby names become known. */
+export function redrawUploadLabels(): void {
+  if (lastPage) renderHistory(lastPage);
+}
+
+/** Clears the Uploads view while switching to another server, folder or region. */
+export function resetUploadsView(): void {
+  lastPage = null;
+  historyRevision = -1;
+  el("upload-state").textContent = "Checking…";
+  el("upload-state").className = "muted";
+  el("upload-retrying").hidden = true;
+  el("upload-retrying").textContent = "";
+  markView("uploads", false);
+}
+
 /** Asks for a page of the history and shows it, unless another page was asked for meanwhile. */
 export async function showHistoryPage(page: number): Promise<void> {
-  historyPage = page;
+  const target = Math.max(0, page);
   const request = ++historyRequest;
-  const found = await invoke<HistoryPage>("get_upload_history", { page });
+  const found = await invoke<HistoryPage>("get_upload_history", { page: target });
   if (request === historyRequest) renderHistory(found);
 }
 
 function showUploadsError(err: unknown): void {
   const error = el("uploads-error");
   error.hidden = false;
-  error.textContent = String(err);
+  error.textContent = errorText(err);
 }
 
 /** Another log folder: the open match views stop reading. */
@@ -225,12 +254,10 @@ export function closeMatchViews(): void {
 /** Binds the pager. Call once. */
 export function setupUploads(get: () => UploadsContext): void {
   context = get;
-  el("uploads-newer").addEventListener(
-    "click",
-    () => void context().busy(() => showHistoryPage(historyPage - 1), showUploadsError),
-  );
-  el("uploads-older").addEventListener(
-    "click",
-    () => void context().busy(() => showHistoryPage(historyPage + 1), showUploadsError),
-  );
+  const go = (delta: number) => {
+    el("uploads-error").hidden = true;
+    void context().busy(() => showHistoryPage(historyPage + delta), showUploadsError);
+  };
+  el("uploads-newer").addEventListener("click", () => go(-1));
+  el("uploads-older").addEventListener("click", () => go(1));
 }

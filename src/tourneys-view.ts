@@ -26,7 +26,7 @@ import {
 } from "./tourney-model";
 import { copyBuilt } from "./desktop";
 import { el, node, type Tone } from "./dom";
-import { markView } from "./views";
+import { currentView, markView, onViewChange } from "./views";
 
 /** What the section needs from the rest of the window. */
 export interface TourneyContext {
@@ -145,16 +145,20 @@ export function tourneyLabel(lobbyKey: string): string | null {
 export function renderTourneys(next: TourneysStatus): void {
   if (next.serverUrl !== context().serverUrl) return;
   status = next;
+  // Prune blob URLs & image buffers for lobbies that verified or disappeared.
+  const active = new Set(next.lobbies.filter((l) => !l.verified).map((l) => l.id));
+  for (const id of [...candidates.keys()]) {
+    if (!active.has(id)) dropCandidate(id);
+  }
   // A needed screenshot opens its panel by itself, once.
   const due = next.lobbies.find((l) => l.needsScreenshot && !autoOpened.has(l.id));
   if (due && openShot === null) {
     openShot = due.id;
     autoOpened.add(due.id);
   }
-  if (openShot !== null && !next.lobbies.some((l) => l.id === openShot && !l.verified))
-    openShot = null;
+  if (openShot !== null && !active.has(openShot)) openShot = null;
   draw();
-  void watchNewest();
+  restartWatchNewest();
 }
 
 /** The settings changed (server, region): draws the list again for them. */
@@ -162,8 +166,11 @@ export function tourneyContextChanged(): void {
   if (status && status.serverUrl !== context().serverUrl) {
     status = null;
     codeLines.clear();
+    shotLines.clear();
+    autoOpened.clear();
     for (const id of [...candidates.keys()]) dropCandidate(id);
     openShot = null;
+    restartWatchNewest();
   }
   draw();
 }
@@ -317,10 +324,11 @@ function screenshotBlock(lobby: LobbyView): HTMLElement[] {
     button(
       isOpen ? "Close" : lobby.screenshot ? "Replace screenshot" : "Add screenshot",
       true,
-      async () => {
+      () => {
         openShot = isOpen ? null : lobby.id;
         draw();
-        await watchNewest();
+        restartWatchNewest();
+        return Promise.resolve();
       },
     ),
   );
@@ -456,47 +464,76 @@ async function usePath(
 
 /** Offers the newest image in the screenshots folder (`asked`: the host clicked, so say when there's none). */
 async function useNewest(id: number, asked: boolean): Promise<void> {
+  const serverUrl = context().serverUrl;
   const newest = await invoke<ScreenshotFile | null>("newest_screenshot");
   if (!newest) {
     if (asked) throw new Error("There's no image in the screenshots folder yet");
     return;
   }
-  const current = candidates.get(id)?.newest;
-  if (!asked && current && current.path === newest.path && current.takenAt === newest.takenAt)
-    return;
-  await usePath(
+  if (!asked) {
+    const existing = candidates.get(id);
+    if (openShot !== id || context().serverUrl !== serverUrl) return;
+    if (existing && !existing.newest) return;
+    if (
+      existing?.newest &&
+      existing.newest.path === newest.path &&
+      existing.newest.takenAt === newest.takenAt
+    )
+      return;
+  }
+  const bytes = new Uint8Array(await invoke<ArrayBuffer>("read_screenshot", { path: newest.path }));
+  // Re-check after awaiting the 8 MB read so a background poll never overwrites a user-chosen image
+  // or resurrects a dropped candidate after upload/server switch.
+  if (!asked) {
+    const existing = candidates.get(id);
+    if (openShot !== id || context().serverUrl !== serverUrl) return;
+    if (existing && !existing.newest) return;
+  }
+  setCandidate(
     id,
-    newest.path,
+    bytes,
     `Newest in your screenshots folder: ${newest.name}, taken ${new Date(newest.takenAt).toLocaleString()}`,
     newest,
   );
 }
 
-let watching = false;
+let shotWatchRun = 0;
+let shotTimer: ReturnType<typeof setTimeout> | undefined;
 
-/**
- * While a lobby's panel is open and it has no image the host chose, offers the newest screenshot,
- * and a newer one as soon as it's taken: every `screenshotPollSecs` until the panel closes.
- */
-async function watchNewest(): Promise<void> {
-  if (watching) return;
-  watching = true;
-  try {
-    while (openShot !== null) {
-      const id = openShot;
-      const candidate = candidates.get(id);
-      if (!candidate || candidate.newest) {
-        try {
-          await useNewest(id, false);
-        } catch {
-          // No folder, or a file being written: the next look tries again.
-        }
-      }
-      await new Promise((resolve) => setTimeout(resolve, context().screenshotPollSecs * 1000));
-    }
-  } finally {
-    watching = false;
+/** Restarts screenshot polling immediately when the Tourneys view is visible and a panel is open. */
+function restartWatchNewest(): void {
+  clearTimeout(shotTimer);
+  shotWatchRun += 1;
+  if (openShot !== null && currentView() === "tourneys" && document.visibilityState === "visible") {
+    void pollNewest(shotWatchRun);
   }
+}
+
+async function pollNewest(run: number): Promise<void> {
+  if (
+    run !== shotWatchRun ||
+    openShot === null ||
+    currentView() !== "tourneys" ||
+    document.visibilityState !== "visible"
+  )
+    return;
+  const id = openShot;
+  const candidate = candidates.get(id);
+  if (!candidate || candidate.newest) {
+    try {
+      await useNewest(id, false);
+    } catch {
+      // No folder, or a file being written: the next look tries again.
+    }
+  }
+  if (
+    run !== shotWatchRun ||
+    openShot === null ||
+    currentView() !== "tourneys" ||
+    document.visibilityState !== "visible"
+  )
+    return;
+  shotTimer = setTimeout(() => void pollNewest(run), context().screenshotPollSecs * 1000);
 }
 
 async function uploadShot(lobby: LobbyView): Promise<void> {
@@ -524,6 +561,7 @@ function shotTarget(): number | null {
 }
 
 function takeImage(load: (id: number) => Promise<void>): void {
+  if (currentView() !== "tourneys" || context().isBusy()) return;
   const id = shotTarget();
   if (id === null) return;
   openShot = id;
@@ -547,22 +585,33 @@ export async function setupTourneys(get: () => TourneyContext): Promise<void> {
   // Tauri hands a dropped file over as its path (the page gets no file).
   await getCurrentWebview().onDragDropEvent((event) => {
     if (event.payload.type !== "drop") return;
+    if (currentView() !== "tourneys" || context().isBusy()) return;
     const [path] = event.payload.paths;
     if (!path) return;
     takeImage((id) => usePath(id, path, `Dropped: ${path}`));
   });
   document.addEventListener("paste", (event) => {
+    if (currentView() !== "tourneys" || context().isBusy()) return;
     const target = event.target;
     if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
     const file = [...(event.clipboardData?.files ?? [])].find((f) => f.type.startsWith("image/"));
     if (!file) return;
     event.preventDefault();
-    takeImage(async (id) =>
-      setCandidate(id, new Uint8Array(await file.arrayBuffer()), "Pasted from the clipboard", null),
-    );
+    takeImage(async (id) => {
+      if (file.size > context().screenshotMaxBytes) {
+        throw new Error(
+          `That image is too big (the server takes up to ${Math.round(context().screenshotMaxBytes / (1024 * 1024))} MB)`,
+        );
+      }
+      setCandidate(id, new Uint8Array(await file.arrayBuffer()), "Pasted from the clipboard", null);
+    });
   });
 
+  onViewChange(() => restartWatchNewest());
+  document.addEventListener("visibilitychange", () => restartWatchNewest());
+
   setInterval(() => {
+    if (document.visibilityState !== "visible" || currentView() !== "tourneys") return;
     const now = Date.now();
     document.querySelectorAll<HTMLElement>("#tourney-list [data-until]").forEach((span) => {
       span.textContent = countdown(new Date(span.dataset.until ?? "").getTime() - now);

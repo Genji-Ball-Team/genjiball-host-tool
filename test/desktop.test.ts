@@ -35,8 +35,16 @@ describe("shortcut", () => {
     expect(shortcut(press("C", "KeyC", { ctrlKey: true, shiftKey: true }))).toEqual({
       kind: "copyRankedCode",
     });
-    // Plain Ctrl+C copies text as usual.
+    // Plain Ctrl+C copies text as usual; Ctrl+Alt+Shift+C isn't hijacked.
     expect(shortcut(press("c", "KeyC", { ctrlKey: true }))).toBeNull();
+    expect(
+      shortcut(press("C", "KeyC", { ctrlKey: true, shiftKey: true, altKey: true })),
+    ).toBeNull();
+  });
+
+  it("doesn't block AltGr (Ctrl+Alt) typing on European layouts", () => {
+    expect(shortcut(press("0", "Digit0", { ctrlKey: true, altKey: true }))).toBeNull();
+    expect(shortcut(press("=", "Equal", { ctrlKey: true, altKey: true }))).toBeNull();
   });
 
   it("drops the browser's own shortcuts", () => {

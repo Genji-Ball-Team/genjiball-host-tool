@@ -156,46 +156,60 @@ function eventItem(line: string): HTMLLIElement {
   return item;
 }
 
-function render(info: DebugInfo, pollSecs: () => number): void {
-  el("debug-queue").replaceChildren(
-    ...info.queue.map((q) => node("li", `${q.file}: ${describeQueued(q)}`)),
-  );
-  el("debug-queue-empty").hidden = info.queue.length > 0;
+/** Each section's last serialized data so ticking live events don't rebuild uploads and drop focus. */
+interface DrawnDebug {
+  queue: string;
+  uploads: string;
+  events: string;
+}
 
-  // A match view stops reading once its upload is off the list.
-  for (const [key, shown] of shownMatches) {
-    if (info.uploads.some((a) => attemptKey(a) === key)) continue;
-    shown.watch.stop();
-    shownMatches.delete(key);
+function render(info: DebugInfo, pollSecs: () => number, prev: DrawnDebug): void {
+  const queueKey = JSON.stringify(info.queue);
+  if (queueKey !== prev.queue) {
+    prev.queue = queueKey;
+    el("debug-queue").replaceChildren(
+      ...info.queue.map((q) => node("li", `${q.file}: ${describeQueued(q)}`)),
+    );
+    el("debug-queue-empty").hidden = info.queue.length > 0;
   }
-  el("debug-uploads").replaceChildren(...info.uploads.map((a) => attemptItem(a, pollSecs)));
-  el("debug-uploads-empty").hidden = info.uploads.length > 0;
 
-  el("debug-events-file").textContent = info.events?.file ?? "";
-  el("debug-events").replaceChildren(...(info.events?.lines ?? []).map(eventItem));
-  const error = el("debug-error");
-  error.hidden = !info.eventsError;
-  error.textContent = info.eventsError ?? "";
+  const uploadsKey = JSON.stringify(info.uploads);
+  if (uploadsKey !== prev.uploads) {
+    prev.uploads = uploadsKey;
+    // A match view stops reading once its upload is off the list.
+    for (const [key, shown] of shownMatches) {
+      if (info.uploads.some((a) => attemptKey(a) === key)) continue;
+      shown.watch.stop();
+      shownMatches.delete(key);
+    }
+    el("debug-uploads").replaceChildren(...info.uploads.map((a) => attemptItem(a, pollSecs)));
+    el("debug-uploads-empty").hidden = info.uploads.length > 0;
+  }
+
+  const eventsKey = JSON.stringify([info.events, info.eventsError]);
+  if (eventsKey !== prev.events) {
+    prev.events = eventsKey;
+    el("debug-events-file").textContent = info.events?.file ?? "";
+    el("debug-events").replaceChildren(...(info.events?.lines ?? []).map(eventItem));
+    const error = el("debug-error");
+    error.hidden = !info.eventsError;
+    error.textContent = info.eventsError ?? "";
+  }
 }
 
 /** Reads the panel's state every `pollSecs()` while the window is visible, until `stop`. */
 export function watchDebug(pollSecs: () => number): { stop(): void } {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
-  /** What was drawn last: the panel is drawn again only when it changed, so focus stays put. */
-  let drawn = "";
+  const drawn: DrawnDebug = { queue: "", uploads: "", events: "" };
   const tick = async () => {
     if (document.visibilityState === "visible") {
       try {
         const info = await invoke<DebugInfo>("get_debug");
-        const seen = JSON.stringify(info);
-        if (!stopped && seen !== drawn) {
-          drawn = seen;
-          render(info, pollSecs);
-        }
+        if (!stopped) render(info, pollSecs, drawn);
       } catch (err) {
         if (stopped) return;
-        drawn = "";
+        drawn.events = "";
         const error = el("debug-error");
         error.hidden = false;
         error.textContent = errorText(err);

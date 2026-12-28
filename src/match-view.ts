@@ -41,7 +41,12 @@ export interface LogWatch {
  * Shows `source`'s matches in `box`, and reads the log again every `pollSecs()` while the window is
  * visible, until `stop`. Only a log that grew is sent and drawn again.
  */
-export function watchLog(box: HTMLElement, source: LogSource, pollSecs: () => number): LogWatch {
+export function watchLog(
+  box: HTMLElement,
+  source: LogSource,
+  pollSecs: () => number,
+  active: () => boolean = () => true,
+): LogWatch {
   let known: Known | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
@@ -54,7 +59,7 @@ export function watchLog(box: HTMLElement, source: LogSource, pollSecs: () => nu
       : invoke<LogText>("read_match_log", { file: source.file, known });
 
   const tick = async () => {
-    if (document.visibilityState === "visible") {
+    if (document.visibilityState === "visible" && active()) {
       try {
         const log = await read();
         if (stopped) return;

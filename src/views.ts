@@ -45,8 +45,9 @@ function store(key: string, value: string): void {
 }
 
 let current: View | null = null;
-let currentPane: Pane | null = null;
+let currentPaneValue: Pane | null = null;
 const listeners: ((view: View) => void)[] = [];
+const paneListeners: ((pane: Pane) => void)[] = [];
 
 /** Shows `shown`'s panel only, and marks its button. */
 function mark<T extends string>(
@@ -66,9 +67,18 @@ export function currentView(): View | null {
   return current;
 }
 
+export function currentPane(): Pane | null {
+  return currentPaneValue;
+}
+
 /** Calls `listener` with each view shown from now on. */
 export function onViewChange(listener: (view: View) => void): void {
   listeners.push(listener);
+}
+
+/** Calls `listener` with each Settings pane shown from now on. */
+export function onPaneChange(listener: (pane: Pane) => void): void {
+  paneListeners.push(listener);
 }
 
 /** Moves the sidebar's marker to `target`'s button: it slides there (CSS), except the first time. */
@@ -97,10 +107,11 @@ export function showView(view: View): void {
 
 /** Shows a Settings pane: the library's tabs (`#settings-tabs`) show its panel and mark its tab. */
 function choosePane(pane: Pane): void {
-  if (pane === currentPane) return;
-  currentPane = pane;
+  if (pane === currentPaneValue) return;
+  currentPaneValue = pane;
   el<GbTabs>("settings-tabs").selected = panes.indexOf(pane);
   store(paneKey, pane);
+  for (const listener of paneListeners) listener(pane);
 }
 
 /** Shows a Settings pane, in the Settings view. */

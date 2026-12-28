@@ -89,7 +89,7 @@ export interface UploadedMatch {
   matchId: number | null;
   lineCount: number;
   region: string | null;
-  action: "insert" | "replace" | "repoint" | "skip";
+  action: "insert" | "replace" | "repoint" | "refresh" | "skip";
   status: "accepted" | "review" | "rejected" | "void";
   rejection: { code: string; message: string } | null;
   reviewReasons: string[];
@@ -131,6 +131,7 @@ export function describeUploads(
 /** Why a match waits for an admin. An untrusted host's every match does: the host line says so. */
 const reviewReasons: Record<string, string | null> = {
   duplicate_name: "two players with the same name",
+  merged_names: "two players with the same name were merged",
   untrusted_host: null,
   // A tourney match the server couldn't link to its lobby (genjiball-ranked docs/api.md, "Tourney matches").
   tourney_unknown_lobby: "the tourney lobby isn't known",
@@ -162,7 +163,8 @@ export function describeMatch(match: UploadedMatch): string {
 
 export function describeAnswer(answer: Answer): { text: string; tone: Tone } {
   if (answer.kind === "refused") return { text: answer.message, tone: "bad" };
-  if (answer.result === "duplicate") return { text: "Already uploaded", tone: "muted" };
+  if (answer.result === "duplicate" && !answer.matches.some((m) => m.action === "refresh"))
+    return { text: "Already uploaded", tone: "muted" };
   if (!answer.matches.length) return { text: "No match in it", tone: "muted" };
   const text = answer.matches.map(describeMatch).join("; ");
   const tone = answer.matches.every((m) => m.status === "accepted")

@@ -3,7 +3,7 @@
 //! and installs it when the host asks. The checks run here, not in the window, so they go on from
 //! the tray. On the `prerelease` channel the newest release counts, pre-releases too.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -56,31 +56,36 @@ fn due(last_check: Option<Instant>, now: Instant, interval: Duration) -> bool {
 }
 
 #[derive(Default)]
-pub struct Updates {
-    status: Mutex<UpdateStatus>,
+struct State {
+    status: UpdateStatus,
     /// The update the last check found, for `install`.
-    update: Mutex<Option<Update>>,
-    last_check: Mutex<Option<Instant>>,
+    update: Option<Update>,
+    last_check: Option<Instant>,
+    /// Goes up each time the host picks another channel: a check under way checks again before committing.
+    switches: u64,
+}
+
+#[derive(Default)]
+pub struct Updates {
+    state: Mutex<State>,
     /// A check or an install is running: a second one waits for it.
     busy: AtomicBool,
-    /// Goes up each time the host picks another channel: a check under way then checks again.
-    switches: AtomicU64,
 }
 
 impl Updates {
     pub fn status(&self) -> UpdateStatus {
-        self.status.lock().unwrap().clone()
+        self.state.lock().unwrap().status.clone()
     }
 
     /// The host picked another channel: the update the other one offered is dropped, and a check
     /// under way checks again for this one. The status, for the window.
     pub fn switched(&self) -> UpdateStatus {
-        self.switches.fetch_add(1, Ordering::AcqRel);
-        *self.update.lock().unwrap() = None;
-        *self.last_check.lock().unwrap() = None;
-        let mut status = self.status.lock().unwrap();
-        *status = UpdateStatus::default();
-        status.clone()
+        let mut state = self.state.lock().unwrap();
+        state.switches += 1;
+        state.update = None;
+        state.last_check = None;
+        state.status = UpdateStatus::default();
+        state.status.clone()
     }
 
     /// Takes `busy` until the guard is dropped, or `None` if something else holds it.
@@ -104,8 +109,8 @@ pub async fn check(app: &AppHandle) -> UpdateStatus {
     let Some(_busy) = updates.begin() else {
         return updates.status();
     };
-    let found = loop {
-        let switches = updates.switches.load(Ordering::Acquire);
+    let status = loop {
+        let switches = updates.state.lock().unwrap().switches;
         let settings = app.state::<Store>().get();
         let timeout = settings.request_timeout();
         let prerelease = settings.update_channel() == "prerelease";
@@ -115,31 +120,36 @@ pub async fn check(app: &AppHandle) -> UpdateStatus {
             Ok(result) => result,
             Err(_) => Err("the update server didn't answer in time".to_string()),
         };
-        // The host picked another channel meanwhile: this answer is the other channel's.
-        if updates.switches.load(Ordering::Acquire) == switches {
-            break found;
+        let version = found
+            .as_ref()
+            .map(|update| update.as_ref().map(|u| u.version.clone()))
+            .map_err(Clone::clone);
+        let now = chrono::Local::now().to_rfc3339();
+        // Check channel switches and commit atomically under the state lock so a channel switch
+        // mid-flight can never be overwritten by the old channel's result.
+        let committed = {
+            let mut state = updates.state.lock().unwrap();
+            if state.switches != switches {
+                None
+            } else {
+                state.status = after_check(&state.status, version.clone(), now);
+                if let Ok(update) = found {
+                    state.update = update;
+                }
+                state.last_check = Some(Instant::now());
+                Some(state.status.clone())
+            }
+        };
+        if let Some(status) = committed {
+            match &version {
+                Ok(Some(v)) => log::info!("Update check: version {v} is available"),
+                Ok(None) => log::info!("Update check: up to date"),
+                Err(e) => log::warn!("Update check failed: {e}"),
+            }
+            break status;
         }
         log::debug!("The update channel changed during the check: checking again");
     };
-    let version = found
-        .as_ref()
-        .map(|update| update.as_ref().map(|u| u.version.clone()))
-        .map_err(Clone::clone);
-    match &version {
-        Ok(Some(v)) => log::info!("Update check: version {v} is available"),
-        Ok(None) => log::info!("Update check: up to date"),
-        Err(e) => log::warn!("Update check failed: {e}"),
-    }
-    let now = chrono::Local::now().to_rfc3339();
-    let status = {
-        let mut status = updates.status.lock().unwrap();
-        *status = after_check(&status, version, now);
-        status.clone()
-    };
-    if let Ok(update) = found {
-        *updates.update.lock().unwrap() = update;
-    }
-    *updates.last_check.lock().unwrap() = Some(Instant::now());
     let _ = app.emit("update-status", &status);
     status
 }
@@ -155,6 +165,9 @@ async fn look(
         let manifest = newest_manifest(timeout).await?;
         log::debug!("Pre-release channel: reading {manifest}");
         let url = url::Url::parse(&manifest).map_err(|e| e.to_string())?;
+        if url.scheme() != "https" {
+            return Err("The update manifest URL must use https://".into());
+        }
         app.updater_builder()
             .endpoints(vec![url])
             .and_then(|b| b.build())
@@ -165,19 +178,73 @@ async fn look(
     updater.check().await.map_err(|e| e.to_string())
 }
 
-/// The `config::UPDATE_MANIFEST` of the newest published release in a
-/// `GET /repos/{repo}/releases` answer (newest first), pre-release or not.
+type Semver = (u64, u64, u64, bool, Vec<PreId>);
+
+/// Parses a `vX.Y.Z[-pre]` tag for ordering prerelease channel releases so a stable patch released
+/// after a higher beta doesn't hide the beta.
+fn parse_semver(tag: &str) -> Option<Semver> {
+    let tag = tag.strip_prefix('v').unwrap_or(tag);
+    let (core, pre) = match tag.split_once('-') {
+        Some((c, p)) => (c, Some(p)),
+        None => (tag, None),
+    };
+    let mut nums = core.split('.');
+    let major = nums.next()?.parse().ok()?;
+    let minor = nums.next()?.parse().ok()?;
+    let patch = nums.next()?.parse().ok()?;
+    if nums.next().is_some() {
+        return None;
+    }
+    let pre_ids = match pre {
+        None => Vec::new(),
+        Some(p) => p
+            .split('.')
+            .map(|part| match part.parse::<u64>() {
+                Ok(n) => PreId::Num(n),
+                Err(_) => PreId::Text(part.to_string()),
+            })
+            .collect(),
+    };
+    // `is_stable` (`pre.is_none()`) sorts higher than any prerelease of the same X.Y.Z.
+    Some((major, minor, patch, pre.is_none(), pre_ids))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum PreId {
+    Num(u64),
+    Text(String),
+}
+
+/// The `config::UPDATE_MANIFEST` of the highest-version published release in a
+/// `GET /repos/{repo}/releases` answer, pre-release or not (falling back to newest-first order
+/// when release tags aren't semver).
 fn pick_manifest(status: u16, body: &str) -> Result<String, String> {
-    github::read_releases(status, body, config::APP_REPO)?
-        .into_iter()
-        .filter(|r| !r.draft)
-        .find_map(|r| {
-            r.assets
-                .into_iter()
-                .find(|a| a.name == config::UPDATE_MANIFEST)
-        })
-        .map(|a| a.browser_download_url)
-        .ok_or_else(|| "No release has an update to offer yet".to_string())
+    let candidates: Vec<(Option<Semver>, String)> =
+        github::read_releases(status, body, config::APP_REPO)?
+            .into_iter()
+            .filter(|r| !r.draft)
+            .filter_map(|r| {
+                let version = parse_semver(&r.tag_name);
+                let url = r
+                    .assets
+                    .into_iter()
+                    .find(|a| a.name == config::UPDATE_MANIFEST)?
+                    .browser_download_url;
+                Some((version, url))
+            })
+            .collect();
+    if candidates.is_empty() {
+        return Err("No release has an update to offer yet".to_string());
+    }
+    // Prefer highest semver among tagged releases; otherwise keep GitHub's newest-first pick.
+    if let Some((_, url)) = candidates
+        .iter()
+        .filter(|(v, _)| v.is_some())
+        .max_by(|(a, _), (b, _)| a.cmp(b))
+    {
+        return Ok(url.clone());
+    }
+    Ok(candidates.into_iter().next().unwrap().1)
 }
 
 /// The newest release's `config::UPDATE_MANIFEST` URL, asked of GitHub.
@@ -191,15 +258,16 @@ async fn newest_manifest(timeout: Duration) -> Result<String, String> {
 /// ends the tool and starts the new version. Only returns when that didn't work.
 pub async fn install(app: &AppHandle) -> Result<(), String> {
     let updates = app.state::<Updates>();
-    let update = updates
-        .update
-        .lock()
-        .unwrap()
-        .clone()
-        .ok_or("There's no update to install: check for updates first")?;
     let _busy = updates
         .begin()
         .ok_or("An update check or install is already running")?;
+    let update = updates
+        .state
+        .lock()
+        .unwrap()
+        .update
+        .clone()
+        .ok_or("There's no update to install: check for updates first")?;
     log::info!("Installing version {}", update.version);
     update
         .download_and_install(|_, _| {}, || {})
@@ -219,7 +287,7 @@ pub fn start(app: AppHandle) {
         loop {
             let settings = app.state::<Store>().get();
             let interval = settings.secs(&config::UPDATE_CHECK_SECS);
-            let last = *app.state::<Updates>().last_check.lock().unwrap();
+            let last = app.state::<Updates>().state.lock().unwrap().last_check;
             if settings.auto_update_check_on() && due(last, Instant::now(), interval) {
                 check(&app).await;
             }
@@ -310,6 +378,23 @@ mod tests {
     }
 
     #[test]
+    fn the_prerelease_channel_picks_highest_semver_over_newer_patch() {
+        let body = serde_json::json!([
+            { "tag_name": "v1.4.1", "prerelease": false, "assets": [
+                { "name": "latest.json", "browser_download_url": "https://x/v1.4.1/latest.json" }
+            ] },
+            { "tag_name": "v1.5.0-beta.1", "prerelease": true, "assets": [
+                { "name": "latest.json", "browser_download_url": "https://x/v1.5.0-beta.1/latest.json" }
+            ] }
+        ])
+        .to_string();
+        assert_eq!(
+            pick_manifest(200, &body),
+            Ok("https://x/v1.5.0-beta.1/latest.json".into())
+        );
+    }
+
+    #[test]
     fn only_one_check_or_install_runs_at_a_time() {
         let updates = Updates::default();
         let first = updates.begin();
@@ -324,13 +409,17 @@ mod tests {
     #[test]
     fn another_channel_drops_the_update_the_old_one_offered() {
         let updates = Updates::default();
-        *updates.status.lock().unwrap() = status(Some("1.1.0-beta.1"));
-        *updates.last_check.lock().unwrap() = Some(Instant::now());
+        {
+            let mut s = updates.state.lock().unwrap();
+            s.status = status(Some("1.1.0-beta.1"));
+            s.last_check = Some(Instant::now());
+        }
         let after = updates.switched();
         assert_eq!(after, UpdateStatus::default());
         assert_eq!(updates.status(), UpdateStatus::default());
         // The loop checks the new channel at its next tick.
-        assert_eq!(*updates.last_check.lock().unwrap(), None);
-        assert_eq!(updates.switches.load(Ordering::Acquire), 1);
+        let s = updates.state.lock().unwrap();
+        assert_eq!(s.last_check, None);
+        assert_eq!(s.switches, 1);
     }
 }

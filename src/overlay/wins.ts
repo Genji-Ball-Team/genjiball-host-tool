@@ -3,12 +3,9 @@ import { h } from "./widgets";
 
 /**
  * What plays when someone wins a round or the match. Over the host's own game that stays inside the
- * widget (`cut`): nothing may cover the ball. The stream page can show it large. Each plays once, for
- * a win that came while the page was open, and never under reduced motion.
+ * widget: nothing may cover the ball. The stream page shows it large. Each plays once, for a win that
+ * came while the page was open, and never under reduced motion.
  */
-
-/** How the stream page shows a win. */
-export type WinStyle = "cut" | "banner" | "split";
 
 export interface Win {
   kind: "round" | "match";
@@ -55,20 +52,22 @@ export const justRated = (before: OverlayModel | null, now: OverlayModel): boole
 
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** How long each is on screen; the CSS plays its end just before. */
+/** How long each large one is on screen; the CSS plays its end just before. */
 const largeMs = { round: 2600, match: 5200 };
-const cutMs = 2200;
+const widgetMs = 2200;
 
-/** Plays `win` on the stream page (`root`), or in its widget. */
-export function playWin(win: Win, style: WinStyle, root: HTMLElement, widget: HTMLElement): void {
+/** Plays `win` in its widget. */
+export function playWin(win: Win, widget: HTMLElement): void {
   if (still()) return;
-  if (style === "cut") {
-    widget.dataset.won = win.kind;
-    window.setTimeout(() => delete widget.dataset.won, cutMs);
-    return;
-  }
+  widget.dataset.won = win.kind;
+  window.setTimeout(() => delete widget.dataset.won, widgetMs);
+}
+
+/** Plays `win` large over the stream page (`root`), then shows its widget. */
+export function playLargeWin(win: Win, root: HTMLElement, widget: HTMLElement): void {
+  if (still()) return;
   root.querySelector(".win")?.remove();
-  const large = largeWin(win, style);
+  const large = largeWin(win);
   root.append(large);
   const duration = largeMs[win.kind];
   window.setTimeout(() => large.remove(), duration);
@@ -77,19 +76,17 @@ export function playWin(win: Win, style: WinStyle, root: HTMLElement, widget: HT
 }
 
 /** The name twice, a half of it each, so it can come together along the cut and slip apart again. */
-function largeWin(win: Win, style: WinStyle): HTMLElement {
+function largeWin(win: Win): HTMLElement {
   const half = (side: string) => h("span", `half ${side}`, win.name);
   const el = h(
     "div",
     "win",
-    h("div", "light"),
     h("div", "band"),
     h("p", "win-label", win.label),
     h("div", "win-name", half("top"), half("bottom"), h("span", "blade")),
     win.facts && h("p", "win-facts", win.facts),
   );
   el.dataset.kind = win.kind;
-  el.dataset.style = style;
   el.style.setProperty("--letters", String(Math.max(win.name.length, 6)));
   el.style.setProperty("--time", `${largeMs[win.kind]}ms`);
   return el;

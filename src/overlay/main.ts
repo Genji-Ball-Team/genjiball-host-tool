@@ -4,7 +4,7 @@ import { overlayModel, readLiveLog, type OverlayModel, type ReadLog } from "./mo
 import { sample } from "./sample";
 import { docks, draw, h, widgetLabels } from "./widgets";
 import "./wins.css";
-import { justRated, newWin, playRated, playWin, type WinStyle } from "./wins";
+import { justRated, newWin, playLargeWin, playRated, playWin } from "./wins";
 
 /**
  * The overlay page (#49): the overlay window's, and the stream page's in OBS (#55). It reads its
@@ -84,14 +84,14 @@ const poll = oneAtATime(async () => {
   timer = window.setTimeout(() => void poll(), feed?.pollMs ?? 1000);
 });
 
-/** How the stream page shows a win: `?win=` until one is picked. */
-const winStyle = (new URLSearchParams(location.search).get("win") ?? "banner") as WinStyle;
-
 /** Plays what was just won, and the ratings when they come in, with the widget it's shown in. */
 function celebrate(before: OverlayModel | null, now: OverlayModel): void {
   const win = newWin(before, now);
   const widget = win && widgets.get(win.widget)?.el;
-  if (root && win && widget) playWin(win, feed?.stream ? winStyle : "cut", root, widget);
+  if (root && win && widget) {
+    if (feed?.stream) playLargeWin(win, root, widget);
+    else playWin(win, widget);
+  }
   const summary = widgets.get("matchSummary")?.el;
   if (summary && justRated(before, now)) playRated(summary);
 }

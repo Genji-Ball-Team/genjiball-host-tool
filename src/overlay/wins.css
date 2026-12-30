@@ -139,8 +139,8 @@
   animation: blade 0.7s 0.1s var(--in) both;
 }
 
-/* Banner: a slab in Overwatch's own slant opens from the cut, and closes on it. */
-.win[data-style="banner"] .band {
+/* A slab in Overwatch's own slant opens from the cut; for the match it's as wide as the screen. */
+.band {
   position: absolute;
   inset-block: 0;
   inset-inline: calc(50% - max(17rem, var(--letters) * 2.35rem));
@@ -149,46 +149,29 @@
   transform: skewX(var(--skew));
   animation: band var(--time) linear both;
 }
-.win[data-style="banner"][data-kind="match"] .band {
+.win[data-kind="match"] .band {
   inset-inline: 0;
   box-shadow:
     inset 0 2px 0 var(--gold),
     inset 0 -2px 0 var(--gold);
   transform: none;
 }
-.win[data-style="banner"] .light {
-  display: none;
-}
-.win[data-style="banner"] .half {
-  animation: name-in-band var(--time) linear both;
-}
 
-/* Split: no slab. The two halves of the name shoot in along the cut and lock together. */
-.win[data-style="split"] .band {
-  display: none;
-}
-.win[data-style="split"] .light {
-  position: absolute;
-  inset: -40% -10%;
-  background: radial-gradient(
-    closest-side,
-    rgb(var(--bg) / 0.92),
-    rgb(var(--bg) / 0.8) 50%,
-    transparent
-  );
-  animation: win-label var(--time) linear both;
-}
-.win[data-style="split"] .half.top {
-  --from: -46vw;
-}
-.win[data-style="split"] .half.bottom {
-  --from: 46vw;
-}
-.win[data-style="split"] .half {
+/* The halves of the name shoot in along the cut and lock together; they slip apart as the slab closes. */
+.half {
   animation: half var(--time) linear both;
 }
-.win[data-style="split"] .blade {
-  animation-delay: 0.3s;
+.half.top {
+  --from: -9rem;
+}
+.half.bottom {
+  --from: 9rem;
+}
+.win[data-kind="match"] .half.top {
+  --from: -44vw;
+}
+.win[data-kind="match"] .half.bottom {
+  --from: 44vw;
 }
 
 @keyframes slab-open {
@@ -258,40 +241,25 @@
     clip-path: polygon(-5% 56%, 105% 44%, 105% 44%, -5% 56%);
   }
 }
-@keyframes name-in-band {
-  0%,
-  8% {
-    opacity: 0;
-    transform: scale(1.12);
-    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  22%,
-  91% {
-    opacity: 1;
-    transform: none;
-  }
-  97%,
-  100% {
-    opacity: 0;
-  }
-}
 @keyframes half {
-  0% {
+  0%,
+  5% {
     opacity: 0;
     transform: rotate(-6deg) translateX(var(--from)) rotate(6deg);
     animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
   }
-  4% {
+  9% {
     opacity: 1;
   }
-  15%,
-  88% {
+  20%,
+  90% {
     opacity: 1;
     transform: none;
     animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.3);
   }
+  97%,
   100% {
     opacity: 0;
-    transform: rotate(-6deg) translateX(calc(var(--from) * -0.5)) rotate(6deg);
+    transform: rotate(-6deg) translateX(calc(var(--from) * -0.4)) rotate(6deg);
   }
 }

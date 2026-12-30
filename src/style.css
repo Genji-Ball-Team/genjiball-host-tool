@@ -228,7 +228,7 @@ main {
   --tone: var(--muted);
 }
 .connection[data-tone="warn"] {
-  --tone: var(--gold);
+  --tone: var(--down);
 }
 .connection[data-tone="bad"] {
   --tone: var(--down);
@@ -454,7 +454,7 @@ details.hint p {
   color: var(--down);
 }
 .warn {
-  color: var(--gold);
+  color: var(--down);
 }
 .banner {
   margin: 0 0 0.5rem;
@@ -1020,6 +1020,8 @@ pre.raw {
 }
 .status-card {
   --tone: var(--green);
+  /* A little lighter on the card's light, for its contrast. */
+  --muted: color-mix(in oklab, var(--soft) 84%, var(--bg));
   position: relative;
   overflow: hidden;
   padding: 1.1rem 1.25rem 1.2rem 1.4rem;
@@ -1028,7 +1030,7 @@ pre.raw {
   /* The state's light, as a tier's on the site's player page (brand.md, wash). */
   background: linear-gradient(
       100deg,
-      color-mix(in oklab, var(--tone) 13%, transparent),
+      color-mix(in oklab, var(--tone) 9%, transparent),
       transparent 62%
     )
     var(--panel);
@@ -1044,7 +1046,7 @@ pre.raw {
   --tone: var(--muted);
 }
 .status-card[data-tone="warn"] {
-  --tone: var(--gold);
+  --tone: var(--down);
 }
 .status-card[data-tone="bad"] {
   --tone: var(--down);

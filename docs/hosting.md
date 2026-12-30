@@ -75,7 +75,7 @@ Settings → **Overlay** puts the tool's status, the lobby's ranks and the match
 - Pick the widgets you want: logging and upload status, AFK, how many files the match is split over, how old your ranked code is, the lobby with each player's tier and rating, eliminations, standings, the kill feed with the deflects that led to each kill, the last round's result, the match summary with each player's rating change once the server has rated it, your session, and a tourney panel that reminds you to take the verify screenshot.
 - **Edit layout** (or its hotkey, Ctrl+Alt+L) lets you drag the widgets anywhere; **Done** keeps them there, at any resolution.
 - Hotkeys, each one changeable: **Ctrl+Alt+O** shows or hides the overlay, **Ctrl+Alt+L** edits the layout, **Ctrl+Alt+A** turns AFK on or off. Windows hands them to the tool before the game sees them, so they need Ctrl, Alt or the Windows key: pick keys you don't use in Overwatch.
-- **Stream page for OBS**: the same widgets, with their own choice, as a page on your PC. In OBS add a Browser source with the address Settings shows (`http://127.0.0.1:47623/`) and your canvas's size. It works with exclusive fullscreen, since nothing is drawn over the game, and only your PC can open it.
+- **Stream page for OBS**: the same widgets, with their own choice, as a page on your PC. In OBS add a Browser source with the address Settings shows (`http://127.0.0.1:47623/`) and your canvas's size. It works with exclusive fullscreen, since nothing is drawn over the game, and only your PC can open it. With the round result and match summary widgets on, it shows each round's and match's winner large for a few seconds.
 
 ## The upload list
 

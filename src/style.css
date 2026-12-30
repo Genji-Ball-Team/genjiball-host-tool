@@ -76,6 +76,10 @@ body {
   background: var(--raised);
   color: var(--fg);
 }
+.nav button:active {
+  background: var(--key);
+  color: var(--fg);
+}
 .nav button[aria-current="page"] {
   background: var(--raised);
   color: var(--fg);
@@ -448,7 +452,7 @@ details.hint p {
   color: var(--soft);
 }
 .good {
-  color: var(--green);
+  color: var(--soft);
 }
 .bad {
   color: var(--down);
@@ -498,9 +502,6 @@ gb-chip {
 gb-chip.down {
   --chip: var(--down);
 }
-gb-chip.gold {
-  --chip: var(--gold);
-}
 gb-chip.green {
   --chip: var(--green);
 }
@@ -529,7 +530,7 @@ form .row {
   flex: 0 0 7rem;
 }
 #lobby-state {
-  margin: 0 0 0.75rem;
+  margin: 0.35rem 0 0;
 }
 #lobby-form-state {
   margin: 0.5rem 0 0;
@@ -916,10 +917,14 @@ pre.raw {
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
 }
-.match-view thead th {
+.match-view thead th,
+.match-view .podium small:first-child {
   color: var(--muted);
-  font-weight: 400;
-  font-size: var(--small-size);
+  font-size: var(--label-size);
+  font-weight: var(--label-weight);
+  font-stretch: var(--label-width);
+  letter-spacing: var(--label-tracking);
+  text-transform: uppercase;
 }
 .match-view .standings .place {
   width: 2.5rem;
@@ -981,7 +986,7 @@ pre.raw {
   display: inline-block;
   min-width: 1.5rem;
   border-radius: var(--r-chip);
-  background: var(--green);
+  background: var(--up);
 }
 .match-view .grid td.r.left {
   color: var(--control-border);
@@ -1248,8 +1253,8 @@ pre.raw {
 }
 .steps li.done::before {
   content: "✓";
-  border-color: var(--green);
-  color: var(--green);
+  border-color: var(--up);
+  color: var(--up);
 }
 .steps li > div {
   flex: 1;

@@ -1021,7 +1021,7 @@ pre.raw {
 .status-card {
   --tone: var(--green);
   /* A little lighter on the card's light, for its contrast. */
-  --muted: color-mix(in oklab, var(--soft) 84%, var(--bg));
+  --muted: color-mix(in oklab, var(--soft) 90%, var(--bg));
   position: relative;
   overflow: hidden;
   padding: 1.1rem 1.25rem 1.2rem 1.4rem;

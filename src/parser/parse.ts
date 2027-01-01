@@ -189,8 +189,9 @@ class MatchParser {
         const name = f[1] ?? "";
         if (id === null) return "bad player id";
         if (this.players.has(id)) return `player id ${id} joined twice`;
+        // Ignoring case, as names belong to players (`nameKey` in src/upload/plan.ts).
         const present = [...this.players.values()].some(
-          (p) => p.leaveTime === null && p.name === name,
+          (p) => p.leaveTime === null && p.name.toLowerCase() === name.toLowerCase(),
         );
         if (present && !this.match.review.includes("duplicate_name"))
           this.match.review.push("duplicate_name");
@@ -234,6 +235,8 @@ class MatchParser {
         const unknown = playerIds.filter((id) => !this.players.has(id));
         if (unknown.length)
           return `round ${number} lists players that never joined: ${unknown.join(", ")}`;
+        if (new Set(playerIds).size !== playerIds.length)
+          return `round ${number} lists a player twice`;
         this.round = { number, startTime: time, playerIds, elims: [], leftIds: [] };
         this.lastRound = number;
         return;

@@ -115,11 +115,11 @@ Off by default (`overlay` in `settings.json`, `settings::OverlaySettings`, store
 
 Ranked spans three repos in the Genji-Ball-Team org, cloned side by side in the same parent folder:
 
-| Repo                             | What it is                                                                                                   |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `GenjiBall-CE`                   | The game. Ranked logging and the log format spec are on its `v1.3.3R` branch                                 |
-| `genjiball-ranked`               | Cloudflare Worker: upload API, log parser, ratings, website at genjiball.us (test server: test.genjiball.us) |
-| `genjiball-host-tool` (this one) | Tauri app: watches the host's Workshop log folder, uploads matches, builds the ranked code                   |
+| Repo                             | What it is                                                                                                                                       |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GenjiBall-CE`                   | The game. Ranked logging and the log format spec are on its `v1.3.3R` branch                                                                     |
+| `genjiball-ranked`               | Cloudflare Worker: upload API, log parser, ratings, website at ranked.genjiball.us, uploads at genjiball.us/api (test server: test.genjiball.us) |
+| `genjiball-host-tool` (this one) | Tauri app: watches the host's Workshop log folder, uploads matches, builds the ranked code                                                       |
 
 - An issue here may need work in another repo. Check that repo's issues before starting, keep one PR per repo, and link them to each other (`Genji-Ball-Team/genjiball-ranked#39`).
 - A sibling repo that isn't cloned yet: use `gh -R Genji-Ball-Team/<repo>` rather than guessing its contents. Each repo has its own `AGENTS.md`; follow it when working there.

@@ -335,6 +335,8 @@ export function setupOverlaySettings(ctx: Context): void {
   el("stream-copy").addEventListener("click", () => {
     if (!view?.streamUrl) return;
     const url = view.streamUrl;
-    void navigator.clipboard.writeText(url).then(() => toast("Copied", url));
+    void navigator.clipboard
+      .writeText(url)
+      .then(() => el<GbButton>("stream-copy").flash("Copied ✓"));
   });
 }

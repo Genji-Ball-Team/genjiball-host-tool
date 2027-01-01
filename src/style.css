@@ -54,8 +54,8 @@ body {
 }
 .nav-marker.ready {
   transition:
-    transform 0.2s cubic-bezier(0.3, 0.7, 0.2, 1),
-    height 0.2s;
+    transform var(--move-duration) var(--move-ease),
+    height var(--move-duration) var(--move-ease);
 }
 .nav button {
   position: relative;
@@ -74,6 +74,10 @@ body {
 }
 .nav button:hover {
   background: var(--raised);
+  color: var(--fg);
+}
+.nav button:active {
+  background: var(--key);
   color: var(--fg);
 }
 .nav button[aria-current="page"] {
@@ -228,7 +232,7 @@ main {
   --tone: var(--muted);
 }
 .connection[data-tone="warn"] {
-  --tone: var(--gold);
+  --tone: var(--down);
 }
 .connection[data-tone="bad"] {
   --tone: var(--down);
@@ -337,9 +341,10 @@ main {
 
 /* The window is dense: smaller headings than the library's page headings. */
 h1 {
-  font-size: 1.2rem;
-  font-weight: 650;
-  line-height: 1.25;
+  font-size: 1.65rem;
+  font-weight: var(--display-weight);
+  font-stretch: var(--display-width);
+  line-height: 1.15;
 }
 h2 {
   margin: 0 0 0.6rem;
@@ -447,13 +452,13 @@ details.hint p {
   color: var(--soft);
 }
 .good {
-  color: var(--green);
+  color: var(--soft);
 }
 .bad {
   color: var(--down);
 }
 .warn {
-  color: var(--gold);
+  color: var(--down);
 }
 .banner {
   margin: 0 0 0.5rem;
@@ -497,9 +502,6 @@ gb-chip {
 gb-chip.down {
   --chip: var(--down);
 }
-gb-chip.gold {
-  --chip: var(--gold);
-}
 gb-chip.green {
   --chip: var(--green);
 }
@@ -528,7 +530,7 @@ form .row {
   flex: 0 0 7rem;
 }
 #lobby-state {
-  margin: 0 0 0.75rem;
+  margin: 0.35rem 0 0;
 }
 #lobby-form-state {
   margin: 0.5rem 0 0;
@@ -825,8 +827,9 @@ pre.raw {
 }
 .match-view h3 {
   margin: 0;
-  font-size: 1.15rem;
-  font-weight: 650;
+  font-size: 1.3rem;
+  font-weight: 700;
+  font-stretch: var(--heading-width);
 }
 .match-view h4 {
   margin: 1.25rem 0 0;
@@ -889,8 +892,10 @@ pre.raw {
   font-size: 0.8rem;
 }
 .match-view .podium b {
-  font-size: 1.4rem;
-  font-weight: 700;
+  font-size: 2rem;
+  font-weight: var(--display-weight);
+  font-stretch: var(--display-width);
+  line-height: 1.1;
   color: var(--gold);
 }
 .match-view .scroll {
@@ -912,10 +917,14 @@ pre.raw {
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
 }
-.match-view thead th {
+.match-view thead th,
+.match-view .podium small:first-child {
   color: var(--muted);
-  font-weight: 400;
-  font-size: var(--small-size);
+  font-size: var(--label-size);
+  font-weight: var(--label-weight);
+  font-stretch: var(--label-width);
+  letter-spacing: var(--label-tracking);
+  text-transform: uppercase;
 }
 .match-view .standings .place {
   width: 2.5rem;
@@ -977,7 +986,7 @@ pre.raw {
   display: inline-block;
   min-width: 1.5rem;
   border-radius: var(--r-chip);
-  background: var(--green);
+  background: var(--up);
 }
 .match-view .grid td.r.left {
   color: var(--control-border);
@@ -1016,17 +1025,33 @@ pre.raw {
 }
 .status-card {
   --tone: var(--green);
-  padding: 0.9rem 1rem 1rem;
+  /* A little lighter on the card's light, for its contrast. */
+  --muted: color-mix(in oklab, var(--soft) 90%, var(--bg));
+  position: relative;
+  overflow: hidden;
+  padding: 1.1rem 1.25rem 1.2rem 1.4rem;
   border: 1px solid var(--line);
-  border-left: 3px solid var(--tone);
   border-radius: var(--r);
-  background: var(--panel);
+  /* The state's light, as a tier's on the site's player page (brand.md, wash). */
+  background: linear-gradient(
+      100deg,
+      color-mix(in oklab, var(--tone) 9%, transparent),
+      transparent 62%
+    )
+    var(--panel);
+}
+.status-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--tone);
 }
 .status-card[data-tone="neutral"] {
   --tone: var(--muted);
 }
 .status-card[data-tone="warn"] {
-  --tone: var(--gold);
+  --tone: var(--down);
 }
 .status-card[data-tone="bad"] {
   --tone: var(--down);
@@ -1036,10 +1061,12 @@ pre.raw {
   align-items: center;
   gap: 0.55rem;
   margin: 0;
-  font-size: 1.1rem;
+  font-size: 1.65rem;
+  line-height: 1.15;
 }
 .status-line b {
-  font-weight: 650;
+  font-weight: var(--display-weight);
+  font-stretch: var(--display-width);
 }
 .status-dot {
   flex: none;
@@ -1050,12 +1077,12 @@ pre.raw {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 22%, transparent);
 }
 .status-card > .muted {
-  margin: 0.15rem 0 0 1.15rem;
+  margin: 0.2rem 0 0;
   font-size: var(--compact-size);
 }
 .facts {
-  margin: 0.8rem 0 0;
-  gap: 0.25rem 1.25rem;
+  margin: 1rem 0 0;
+  gap: 0.35rem 1.25rem;
   font-size: var(--compact-size);
 }
 .facts .status {
@@ -1119,9 +1146,10 @@ pre.raw {
   gap: 0.75rem;
 }
 .switch-card {
-  padding: 0.7rem 0.9rem 0.8rem;
+  padding: 0.8rem 1rem 0.9rem;
   border: 1px solid var(--line);
   border-radius: var(--r);
+  background: var(--panel);
 }
 .switch-card p {
   margin: 0.35rem 0 0;
@@ -1156,7 +1184,12 @@ pre.raw {
 }
 #afk.on {
   border-color: color-mix(in srgb, var(--down) 35%, var(--line));
-  background: color-mix(in srgb, var(--down) 8%, var(--bg));
+  background: linear-gradient(
+      100deg,
+      color-mix(in oklab, var(--down) 16%, transparent),
+      transparent 75%
+    )
+    var(--panel);
 }
 #afk.on gb-field.switch-field > .gb-field-label {
   color: var(--down);
@@ -1220,8 +1253,8 @@ pre.raw {
 }
 .steps li.done::before {
   content: "✓";
-  border-color: var(--green);
-  color: var(--green);
+  border-color: var(--up);
+  color: var(--up);
 }
 .steps li > div {
   flex: 1;
@@ -1276,14 +1309,22 @@ gb-toast-region {
   scrollbar-color: var(--border) transparent;
 }
 
-/* Effects. A view or pane fades in when it's picked. */
-.view:not([hidden]),
-.pane:not([hidden]) {
-  animation: fade-in 0.14s ease-out;
+/* Effects. A view or pane rises in when it's picked, in the library's motion. */
+.view-head,
+.view:not([hidden]) > .view-body > *,
+.pane:not([hidden]) > * {
+  animation: rise-in var(--enter-duration) var(--move-ease) backwards;
 }
-@keyframes fade-in {
+:is(.view-body, .pane, #home) > :nth-child(2) {
+  animation-delay: var(--enter-step);
+}
+:is(.view-body, .pane, #home) > :nth-child(n + 3) {
+  animation-delay: calc(var(--enter-step) * 2);
+}
+@keyframes rise-in {
   from {
     opacity: 0;
+    translate: 0 6px;
   }
 }
 

@@ -42,7 +42,7 @@
     "createUpdaterArtifacts": true,
     "targets": ["nsis"],
     "publisher": "Genji Ball Team",
-    "homepage": "https://genjiball.us",
+    "homepage": "https://ranked.genjiball.us",
     "shortDescription": "Uploads Genji Ball ranked matches",
     "icon": [
       "icons/32x32.png",

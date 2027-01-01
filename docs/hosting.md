@@ -5,7 +5,7 @@ For hosts of Genji Ball Ranked. You run the host tool next to Overwatch; it uplo
 ## Set up (once)
 
 1. **Install the tool.** Download the `.exe` from the [Releases page](https://github.com/Genji-Ball-Team/genjiball-host-tool/releases) and run it. Windows will warn about an unknown app (the installer isn't code-signed): click "More info", then "Run anyway".
-2. **Get a host token.** Ask a genjiball.us admin for one. Admins make them at <https://genjiball.us/admin>. The token is like a password for your uploads: don't share it.
+2. **Get a host token.** Ask a ranked.genjiball.us admin for one. Admins make them at <https://ranked.genjiball.us/admin>. The token is like a password for your uploads: don't share it.
 3. **Paste the token.** The first time, Home shows a short setup: **Add token** opens **Settings → Account**. Paste it into the "Host token" box and click "Check and save". The tool checks it with the server and keeps it on your PC, encrypted for your Windows account. Once it's accepted you'll see your host name.
 4. **Pick your region**, EU or NA, under **Settings → Game**. Ranked keeps the two apart, so pick the one you're about to host in. If you host in the other region another night, switch it first. Home shows the region you upload as.
 5. **Turn on the Workshop log file in Overwatch.** Overwatch only writes the log the tool reads if **Enable Workshop Inspector Log File** is on (Options, Gameplay, General). Without it, nothing is uploaded.
@@ -48,7 +48,7 @@ In the upload list, a tourney match says "Tourney match" with its lobby.
 
 ## Your lobby on the site
 
-While you host a ranked match, the tool lists your lobby on genjiball.us, under your region, with the players in it (their in-game names), so players can find it. It's also shown in the Discord server. While your **AFK** is on, you're left off the list. The **Live lobby** switch on Home turns it off or on, and says whether it's listed right now. Give it a name (optional, shown next to your host name) under **Settings → Lobby**.
+While you host a ranked match, the tool lists your lobby on ranked.genjiball.us, under your region, with the players in it (their in-game names), so players can find it. It's also shown in the Discord server. While your **AFK** is on, you're left off the list. The **Live lobby** switch on Home turns it off or on, and says whether it's listed right now. Give it a name (optional, shown next to your host name) under **Settings → Lobby**.
 
 It's taken off the list when the match ends, when the log stops growing (you closed the lobby or Overwatch closed), and when you quit the tool. If the tool can't tell the server (you went offline, say), the site drops it by itself after a few minutes. A match the game marks UNRANKED isn't listed.
 
@@ -62,7 +62,7 @@ If you have to step away but want to keep the lobby going, turn on the **AFK** s
 
 ### Sitting out in the game
 
-In a ranked lobby you play the first round, then sit out: you stay in your slot, dead, and the lobby plays on without you. **Crouch + Interact** in the game plays again from the next round, and sits out again. The tool reads this from the match log and turns AFK on while you sit out. It turns AFK off when you play again, the match ends, you leave the lobby or move to spectator, or your next game starts. If the match stops without ending (you closed the lobby or Overwatch), AFK stays on until your next game starts or you switch it off, but no more rounds count as AFK. Only your own sit-out counts: while you're in spectator, another player can sit out as the game's host, and that doesn't turn your AFK on. Home and the overlay say when AFK is on because you sit out. While you sit out, your name is left off the lobby's player list on genjiball.us, as with AFK.
+In a ranked lobby you play the first round, then sit out: you stay in your slot, dead, and the lobby plays on without you. **Crouch + Interact** in the game plays again from the next round, and sits out again. The tool reads this from the match log and turns AFK on while you sit out. It turns AFK off when you play again, the match ends, you leave the lobby or move to spectator, or your next game starts. If the match stops without ending (you closed the lobby or Overwatch), AFK stays on until your next game starts or you switch it off, but no more rounds count as AFK. Only your own sit-out counts: while you're in spectator, another player can sit out as the game's host, and that doesn't turn your AFK on. Home and the overlay say when AFK is on because you sit out. While you sit out, your name is left off the lobby's player list on ranked.genjiball.us, as with AFK.
 
 The switch still works by hand. Turn AFK on yourself and it stays on until you switch it off, whatever happens in the game. Switch it off while you sit out and it stays off until you next start sitting out. A tool too old to read the sit-out loses nothing: you're not in the rounds you sit out, so they don't count for you anyway, and you can still switch AFK by hand.
 

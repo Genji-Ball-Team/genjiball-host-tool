@@ -1,6 +1,6 @@
 # Genji Ball Host Tool
 
-The desktop app for hosts of [Genji Ball Ranked](https://genjiball.us). It runs next to Overwatch, watches your Workshop log folder and uploads ranked matches to the ranked server, so hosts don't have to upload anything by hand.
+The desktop app for hosts of [Genji Ball Ranked](https://ranked.genjiball.us). It runs next to Overwatch, watches your Workshop log folder and uploads ranked matches to the ranked server, so hosts don't have to upload anything by hand.
 
 How ranked works end to end:
 

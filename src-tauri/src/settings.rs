@@ -620,11 +620,10 @@ pub fn normalize_server_url(input: &str) -> Result<Option<String>, String> {
         _ => return Err("The server URL starts with https://".into()),
     }
     let normalized = url.as_str().trim_end_matches('/').to_string();
-    Ok(if normalized == config::DEFAULT_SERVER_URL {
-        None
-    } else {
-        Some(normalized)
-    })
+    // The site's address is the same server: a host who types it keeps their token.
+    let is_default =
+        [config::DEFAULT_SERVER_URL, config::DEFAULT_SITE_URL].contains(&normalized.as_str());
+    Ok(if is_default { None } else { Some(normalized) })
 }
 
 fn is_this_pc(host: &Host<&str>) -> bool {
@@ -1139,6 +1138,10 @@ mod tests {
         );
         assert_eq!(normalize_server_url(""), Ok(None));
         assert_eq!(normalize_server_url("https://genjiball.us/"), Ok(None));
+        assert_eq!(
+            normalize_server_url("https://ranked.genjiball.us/"),
+            Ok(None)
+        );
         assert!(normalize_server_url("genjiball.us").is_err());
         assert!(normalize_server_url("https://").is_err());
         assert!(normalize_server_url("https://genji ball.us").is_err());

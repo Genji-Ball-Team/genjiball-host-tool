@@ -1162,7 +1162,12 @@ pub fn is_public(status: &str) -> bool {
 /// The match's page on the site of `server_url`. Only an `http(s)` page under the server: the
 /// host's browser opens it.
 pub fn match_page_url(server_url: &str, match_id: i64) -> Result<String, String> {
-    let mut url = url::Url::parse(server_url).map_err(|_| "That isn't a server URL".to_string())?;
+    let site_url = if server_url == config::DEFAULT_SERVER_URL {
+        config::DEFAULT_SITE_URL
+    } else {
+        server_url
+    };
+    let mut url = url::Url::parse(site_url).map_err(|_| "That isn't a server URL".to_string())?;
     if !matches!(url.scheme(), "http" | "https") {
         return Err("The server URL must start with http:// or https://".into());
     }
@@ -1724,7 +1729,7 @@ mod tests {
     fn builds_the_match_page_url() {
         assert_eq!(
             match_page_url("https://genjiball.us", 12).unwrap(),
-            "https://genjiball.us/match?id=12"
+            "https://ranked.genjiball.us/match?id=12"
         );
         assert_eq!(
             match_page_url("http://127.0.0.1:8787", 3).unwrap(),

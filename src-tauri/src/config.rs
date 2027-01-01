@@ -15,8 +15,13 @@ pub struct Tunable {
     pub max: u64,
 }
 
-/// The ranked server uploads go to. Overridable for local testing or the test server.
+/// The ranked server uploads go to. Overridable for local testing or the test server. Keep it: the
+/// host's tokens and upload records are stored under this URL. The server answers `/api/*` there for
+/// good, while the site's pages are at `DEFAULT_SITE_URL`.
 pub const DEFAULT_SERVER_URL: &str = "https://genjiball.us";
+
+/// The website of `DEFAULT_SERVER_URL`. Any other server has its pages at its own URL.
+pub const DEFAULT_SITE_URL: &str = "https://ranked.genjiball.us";
 
 /// A region ranked keeps apart (its own ratings, leaderboard and rank tags): `id` is what the
 /// server takes (`X-Region`, `?region=`), `label` what the window shows.
